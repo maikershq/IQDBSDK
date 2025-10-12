@@ -232,25 +232,31 @@ export async function main() {
     // const initRoot = await txSend(connection,initRootTx,keypair)
     // console.log("tx:", initRoot);
 
-    // console.log("create_table...");
-    // const crateTableTx = await createTable(signer.publicKey,_pdaRoot,"youtube",["name","session_pda"]);
-    // const crateTable = await txSend(connection,crateTableTx,keypair)
-    //
-    // console.log("tx:", crateTable);
+    console.log("create_table...");
+    const crateTableTx = await createTable(signer.publicKey,_pdaRoot,"assets",["name","model","serial_number"]);
+
+    const crateTable = await txSend(connection,crateTableTx,keypair)
+
+    console.log("tx:", crateTable);
 
 
     const _txRef = pdaTxRef(signer.publicKey)
-    const tableNameBytes = enc.encode("youtube");
+    const tableNameBytes = enc.encode("assets");
 
     const catfoodTable = pdaTable(_pdaRoot,tableNameBytes)
-    const writeRowTx = await writeRow(signer.publicKey,_pdaRoot,catfoodTable,_txRef,"youtube","{ name:'cat_meme', session_pda:'fkdjskfjdlkjflkdjksakfjdaf' }");
+    const writeRowTx = await writeRow(signer.publicKey,_pdaRoot,catfoodTable,_txRef,"assets","{ name:'validator1', model:'supermicro', serial_number:'ABC123cde'}");
     const _writeRow = await txSend(connection,writeRowTx,keypair)
 
+    const writeRowTx2 = await writeRow(signer.publicKey,_pdaRoot,catfoodTable,_txRef,"assets","{ name:'validator2', model:'supermicro', serial_number:'ABC123cde'}");
+    const _writeRow2 = await txSend(connection,writeRowTx2,keypair)
+
     console.log("tx:", _writeRow);
+    console.log("tx:", _writeRow2);
 
     console.log("✅ Done.");
 }
 // Execute if run directly
+//
 if (require.main === module) {
     main().catch((e) => {
         console.error(e);
