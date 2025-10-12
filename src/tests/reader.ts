@@ -64,22 +64,8 @@ async function readRootAndTables(
 ) {
     const rootPda = pdaRoot(user);
     const root = await fetchAndDecode<any>(connection, coder, rootPda, "Root");
-    if (!root) {
-        return { rootPda, creator: null, tableNames: [] as string[], tables: {} as Record<string, { columns: string[], tablePda: PublicKey, instPda: PublicKey | null }> };
-    }
-    const creator = new PublicKey(root.creator).toBase58();
-    const tableNames: string[] = (root.table_names ?? []).map((v: any) => toStr(v));
-
-    const tables: Record<string, { columns: string[], tablePda: PublicKey, instPda: PublicKey | null }> = {};
-    for (const name of tableNames) {
-        const seed = new TextEncoder().encode(name);
-        const tablePda = pdaTable(rootPda, seed);
-        const instPda = pdaInstructionTable(rootPda, seed);
-        const tableAcc = await fetchAndDecode<any>(connection, coder, tablePda, "Table");
-        const columns = tableAcc ? (tableAcc.column_names ?? []).map((v: any) => toStr(v)) : [];
-        tables[name] = { columns, tablePda, instPda };
-    }
-    return { rootPda, creator, tableNames, tables };
+    const tableNames: string[] = root ? (root.table_names ?? []).map((v: any) => toStr(v)) : [];
+    return { tableNames };
 }
 
 /* ---------------------- txref scan & instruction decode ---------------------- */
@@ -348,22 +334,30 @@ export async function readTxRefPretty({
     const user = new PublicKey(userPubkey);
     const programId = new PublicKey(programIdStr || (constants?.iqDataBaseContractId ?? configs.programId));
 
-    // root / table meta
-    const { rootPda, creator, tableNames, tables } = await readRootAndTables(connection, accCoder, user);
+    // table names only
+    const { tableNames } = await readRootAndTables(connection, accCoder, user);
 
-    // collect rows per table using searchTableByName instead of scanning TxRef PDA
+    // collect rows and table meta per table using searchTableByName
     const results = await Promise.all(
-        tableNames.map(name =>
-            searchTableByName({ idlPath, userPubkey, programIdStr, tableName: name, maxTx })
-                .then(r => ({ name, rows: r.rows }))
-                .catch(() => ({ name, rows: [] as Row[] }))
-        )
+        tableNames.map(async (name) => {
+            try {
+                const r = await searchTableByName({ idlPath, userPubkey, programIdStr, tableName: name, maxTx });
+                return { name, rows: r.rows, columns: r.columns, tablePda: r.tablePda, instPda: r.instPda };
+            } catch {
+                return { name, rows: [] as Row[], columns: [] as string[], tablePda: null as any, instPda: null as any };
+            }
+        })
     );
+
     const rowsByTable: Record<string, Row[]> = {};
-    for (const r of results) rowsByTable[r.name] = r.rows;
+    const tablesMeta: Record<string, { columns: string[], tablePda: PublicKey, instPda: PublicKey | null }> = {};
+    for (const r of results) {
+        rowsByTable[r.name] = r.rows;
+        tablesMeta[r.name] = { columns: r.columns, tablePda: r.tablePda, instPda: r.instPda };
+    }
 
     // pretty print per table (requested style)
-    printTables(tableNames, tables, rowsByTable, perTableLimit);
+    printTables(tableNames, tablesMeta, rowsByTable, perTableLimit);
     console.log("✅ Done.");
 }
 
