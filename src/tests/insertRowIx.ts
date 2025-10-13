@@ -24,10 +24,6 @@ import {
 const enc = new TextEncoder();
 const programId:any = new PublicKey(configs.programId);
 
-export type EditMode = "update" | "delete";
-export function enumEditMode(mode: EditMode): any {
-    return mode === "update" ? { update: {} } : { delete: {} };
-}
 export async function txSend(
     connection: Connection,
     tx: Transaction,
@@ -86,14 +82,10 @@ export async function pushDbInstruction(
     txRef: PublicKey,
     targetTxRef: PublicKey,
     tableName: string,
-    mode: EditMode,
+    mode: string,
     targetTxSig: string,     
     contentJson: string      
 ) {
-
-    const tableNameBytes = enc.encode(tableName);
-    const targetTx = enc.encode(targetTxSig);
-    const contentJsonTx = enc.encode(contentJson);
 
     const tableNameBuf = Buffer.from(tableName, "utf8");
     const targetTxBuf = Buffer.from(targetTxSig, "utf8");
@@ -104,7 +96,6 @@ export async function pushDbInstruction(
     const ix = await program.methods
         .databaseInstruction(
             tableNameBuf,
-            enumEditMode(mode),
             targetTxBuf,
             rowJsonTx
         )
@@ -155,7 +146,7 @@ export async function main() {
     const txRef = pdaTxRef(signer.publicKey);
     const targetTxRef = pdaTargetTxRef(signer.publicKey);
 
-    const mode = enumEditMode("update");
+
     // signer: PublicKey,
     // root: PublicKey,
     // instructionTable: PublicKey,
@@ -165,6 +156,7 @@ export async function main() {
     // mode: EditMode,
     // targetTxSig: string,     
     // contentJson: string    
+
     const writeRowIxTx = await pushDbInstruction(
         signer.publicKey,
         _pdaRoot,
@@ -172,9 +164,9 @@ export async function main() {
         txRef,
         targetTxRef,
         tableName,
-        mode,
-        "2x5U1DnPxS5M6Eo7sHgwKozqcxP96HCgLYZ9MMe4xSZdMLfkiKaXeceBn7UwvSakmg3fDo4Px5AAByemiew3Cah1",
-        `{"id":1,"name":"spacebun","session_pda":"xxxx"}`
+        "update",
+        "515D6zzjtMep6hnsdNiSjC9v9jW5xY2HY3PatgYu8cdge4mVEaVicmtRxkC4iwSbykcxpFiCSWS4EMJCfNSjqjrA",
+        `{ mode: "update", data:"{'id':1,'name':'spacebun','session_pda':'xxxx222'}"`
     );
 
     const _writeRow = await txSend(connection,writeRowIxTx,keypair)

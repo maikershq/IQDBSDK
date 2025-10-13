@@ -220,6 +220,7 @@ export async function searchTableByName({
                     const payloadStr = toStr(d.data.row_json_tx ?? d.data[1]);
                     rows.push(tryParseJsonLoose(payloadStr));
                 } else if (d.name === "database_instruction") {
+                    console.log("d!!!!! instruction!!!!!!!!!!!!!!", d);
                     const nameInIx = toStr(d.data.table_name ?? d.data[0]);
                     if (nameInIx !== tableName) continue;
                     const contentStr = toStr(d.data.contentJsonTx ?? d.data.content_json_tx ?? d.data[3]);

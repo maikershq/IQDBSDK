@@ -566,14 +566,6 @@
           "type": "bytes"
         },
         {
-          "name": "mode",
-          "type": {
-            "defined": {
-              "name": "EditMode"
-            }
-          }
-        },
-        {
           "name": "target_tx",
           "type": "bytes"
         },
@@ -1296,20 +1288,6 @@
     }
   ],
   "types": [
-    {
-      "name": "EditMode",
-      "type": {
-        "kind": "enum",
-        "variants": [
-          {
-            "name": "Update"
-          },
-          {
-            "name": "Delete"
-          }
-        ]
-      }
-    },
     {
       "name": "InstructionTable",
       "type": {

@@ -14,6 +14,7 @@ const enc = new TextEncoder();
  *   const tx = await updateDBTable(signerPk, rootPda, "assets", ["name","model"]);
  *   const sig = await txSend(connection, tx, payerKeypair);
  */
+
 export async function updateDBTable(
   signer: PublicKey,
   root: PublicKey,
