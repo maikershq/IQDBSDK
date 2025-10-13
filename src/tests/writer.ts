@@ -250,6 +250,7 @@ export async function main() {
     const writeRowTx2 = await writeRow(signer.publicKey,_pdaRoot,catfoodTable,_txRef,"assets","{ name:'validator2', model:'supermicro', serial_number:'ABC123cde'}");
     const _writeRow2 = await txSend(connection,writeRowTx2,keypair)
 
+
     console.log("tx:", _writeRow);
     console.log("tx:", _writeRow2);
 
