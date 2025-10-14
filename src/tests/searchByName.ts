@@ -243,6 +243,57 @@ export async function searchTableByName({
     };
 }
 
+// Search rows for a table by scanning transactions on its table PDA (and instruction PDA if present)
+export async function getTableColumns({
+    idlPath,
+    userPubkey,
+    programIdStr,
+    tableName,
+    maxTx = 100
+}: {
+    idlPath: string;
+    userPubkey: string;
+    programIdStr?: string;
+    tableName: string;
+    maxTx?: number;
+}) {
+    const idl = loadIdlFromFile(idlPath);
+    const accCoder = makeAccountsCoder(idl);
+    const ixCoder = makeIxCoder(idl);
+    const connection = new Connection(configs.network, "confirmed");
+
+    const user = new PublicKey(userPubkey);
+    const programId = new PublicKey(programIdStr || (constants?.iqDataBaseContractId ?? configs.programId));
+
+    // derive PDAs directly from root and table name
+    const rootPda = pdaRoot(user);
+    const seed = new TextEncoder().encode(tableName);
+    const tablePda = pdaTable(rootPda, seed);
+    const instPda = pdaInstructionTable(rootPda, seed);
+
+    // ensure table account exists; if not, throw
+    const tableInfo = await connection.getAccountInfo(tablePda);
+    if (!tableInfo) {
+        throw new Error(`Table PDA not found for name '${tableName}': ${tablePda.toBase58()}`);
+    }
+
+    // read columns from table account (best-effort)
+    let columns: string[] = [];
+    try {
+        const decoded = await fetchAndDecode<any>(connection, accCoder, tablePda, "Table");
+        columns = decoded ? (decoded.column_names ?? []).map((v: any) => toStr(v)) : [];
+    } catch {
+        columns = [];
+    }
+
+    return {
+        tableName,
+        columns,
+        tablePda
+
+    };
+}
+
 
 async function main() {
     // AnchorProvider.local()로 로드된 기본 지갑 사용
@@ -251,6 +302,20 @@ async function main() {
     const userPubkey = wallet.publicKey.toBase58();
     console.log("///////////////////////////IQDATABASE///////////////////////////");
     console.log("user: ", userPubkey);
+
+
+    // const search = await getTableColumns({
+    //     idlPath: "./target/idl/idl.json",  // IDL 파일 경로
+    //     userPubkey,                           // 지갑 주소
+    //     // programIdStr: "...",                // (선택) 프로그램 ID, 지정하지 않으면 configs 또는 constants에서 로드
+    //     tableName: "spacebun_table",                // 검색할 테이블 이름
+    //     maxTx: 100                            // 최대 트랜잭션 수 (기본 100)
+    // });
+    // console.log(`Table: ${search.tableName}`);
+    // console.log(`PDA: ${search.tablePda.toBase58()}`);
+    // console.log(`Columns: ${search.columns.join(", ")}`);
+
+
     const search = await searchTableByName({
         idlPath: "./target/idl/idl.json",  // IDL 파일 경로
         userPubkey,                           // 지갑 주소

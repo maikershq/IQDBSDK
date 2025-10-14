@@ -1,10 +1,34 @@
 import * as anchor from "@coral-xyz/anchor";
-import { PublicKey, Transaction } from "@solana/web3.js";
-import { pdaTable } from "../provider/pda.provider";
 import { getProgram } from "./writer";
+import { Program, AnchorProvider, Idl, BN } from "@coral-xyz/anchor";
+import {
+    Connection,
+    Transaction,
+    Keypair,
+    sendAndConfirmTransaction,
+    SystemProgram,
+    PublicKey
+} from "@solana/web3.js";
+import { configs } from "../configs";
+import {
+    pdaRoot,
+    pdaTxRef,
+    pdaTargetTxRef,
+    pdaTable,
+    pdaInstructionTable,
+} from "../provider/pda.provider";
 
 const enc = new TextEncoder();
-
+/** Create an Anchor provider instance */
+export function getProvider(): AnchorProvider {
+    const connection = new Connection(configs.network, "confirmed");
+    const wallet = anchor.AnchorProvider.local().wallet; // Uses ~/.config/solana/id.json
+    const provider = new AnchorProvider(connection, wallet, {
+        preflightCommitment: "confirmed",
+    });
+    anchor.setProvider(provider);
+    return provider;
+}
 /**
  * Update DB table columns (web style)
  * - Resolves method name from multiple possible IDL variants
@@ -62,12 +86,57 @@ export async function updateDBTable(
   tx.add(ix);
   return tx;
 }
-/// example of the use
-// console.log("update_table...");
-// const updateTx = await updateDBTable(
-//     signer.publicKey,
-//     _pdaRoot,
-//     "assets",
-//     ["name", "model", "serial_number", "status"] // 예시: 새 컬럼 'status' 추가
-// );
-// const updateSig = await txSend(connection, updateTx, keypair);
+
+export async function txSend(
+    connection: Connection,
+    tx: Transaction,
+    payer: Keypair,
+    opts?: { skipPreflight?: boolean }
+): Promise<string> {
+    // Get a fresh blockhash (retry a couple times for robustness)
+    let blockhashResp = await connection.getLatestBlockhash("finalized");
+    tx.recentBlockhash = blockhashResp.blockhash;
+    tx.lastValidBlockHeight = blockhashResp.lastValidBlockHeight;
+
+    // Fee payer
+    tx.feePayer = payer.publicKey;
+
+    // Sign
+    tx.sign(payer);
+
+    // Send+confirm
+    const sig = await sendAndConfirmTransaction(connection, tx, [payer], {
+        skipPreflight: opts?.skipPreflight ?? false,
+        commitment: "confirmed",
+    });
+
+    return sig;
+}
+
+export async function main() {
+  // example of the use
+  const provider = getProvider();
+  const { connection } = provider;
+  const signer = provider.wallet;
+  const keypair = (signer as any).payer;
+
+  const _pdaRoot = pdaRoot(signer.publicKey)
+
+  console.log("update_table...");
+  const updateTx = await updateDBTable(
+      signer.publicKey,
+      _pdaRoot,
+      "spacebun_table",
+      ["name", "model", "serial_number", "status"] // 예시: 새 컬럼 'status' 추가
+  );
+  const updateSig = await txSend(connection, updateTx, keypair);
+  console.log("tx:", updateSig);
+  console.log("✅ Done.");
+}
+
+if (require.main === module) {
+    main().catch((e) => {
+        console.error(e);
+        process.exit(1);
+    });
+}

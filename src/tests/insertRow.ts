@@ -118,7 +118,7 @@ export async function main() {
 
     const table = pdaTable(_pdaRoot,tableNameBytes)
 
-    const writeRowTx = await writeRow(signer.publicKey,_pdaRoot,table,_txRef,"spacebun_table","{id:'9',name:'why raw?',session_pda:'xxxx'}");
+    const writeRowTx = await writeRow(signer.publicKey,_pdaRoot,table,_txRef,"spacebun_table","{name:'firstTry',model:'test_model',serial_number:'xxxx',status:'active'}");
     
     const _writeRow = await txSend(connection,writeRowTx,keypair)
 
