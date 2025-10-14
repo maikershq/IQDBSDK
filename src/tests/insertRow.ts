@@ -24,10 +24,6 @@ import {
 const enc = new TextEncoder();
 const programId:any = new PublicKey(configs.programId);
 
-export type EditMode = "update" | "delete";
-export function enumEditMode(mode: EditMode): any {
-    return mode === "update" ? { update: {} } : { delete: {} };
-}
 export async function txSend(
     connection: Connection,
     tx: Transaction,
@@ -91,7 +87,7 @@ export async function writeRow(
     const program = await getProgram();
     const tableNameBuf = Buffer.from(tableName, "utf8");
     const rowJsonTx =  Buffer.from(rowJson, "utf8");
-
+    console.log("rowJsonTx",rowJsonTx.toString())
 
     const ix = await program.methods
         .writeData(tableNameBuf,rowJsonTx)
@@ -122,9 +118,11 @@ export async function main() {
 
     const table = pdaTable(_pdaRoot,tableNameBytes)
 
-    const writeRowTx = await writeRow(signer.publicKey,_pdaRoot,table,_txRef,"spacebun_table",`{"id":3,:"name":"spacebun3","session_pda":"xxxx"}`);
+    const writeRowTx = await writeRow(signer.publicKey,_pdaRoot,table,_txRef,"spacebun_table","{id:'9',name:'why raw?',session_pda:'xxxx'}");
+    
     const _writeRow = await txSend(connection,writeRowTx,keypair)
 
+    console.log(writeRowTx)
     console.log("tx:", _writeRow);
     console.log("✅ Done.");
 }

@@ -165,8 +165,8 @@ export async function main() {
         targetTxRef,
         tableName,
         "update",
-        "515D6zzjtMep6hnsdNiSjC9v9jW5xY2HY3PatgYu8cdge4mVEaVicmtRxkC4iwSbykcxpFiCSWS4EMJCfNSjqjrA",
-        `{ mode: "update", data:"{'id':1,'name':'spacebun','session_pda':'xxxx222'}"`
+        "2gXBWHWYtMeiE4WL1ynwY7e2bHo8Pfs2gjcSfQSJaq9KfwZQ9J3Ekbgj1SnwNojtNrzMcjTp9W4uHgSE4QdhuHiV",
+        `{'id':1,'name':'spacebun','session_pda':'xxxx222'}`
     );
 
     const _writeRow = await txSend(connection,writeRowIxTx,keypair)
