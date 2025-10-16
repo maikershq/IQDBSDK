@@ -50,7 +50,7 @@ export class IQDB {
     }
 
     // 1) Create table: root PDA 미존재 시 initialize 후 테이블 생성
-    static async createTable(tableName: string, columnNames: string[]): Promise<CreateTableResult> {
+    static async createTable(tableName: string, columnNames: string[], idCol?: string, extKeys: string[] = []): Promise<CreateTableResult> {
         const provider = getProvider();
         const { connection } = provider;
         const signer = provider.wallet;
@@ -72,8 +72,14 @@ export class IQDB {
             initialized = true;
         }
 
-        // 테이블 생성 트랜잭션 빌드 + 전송
-        const crtTx = await buildCreateTableTx(signerPk, rootPda, tableName, columnNames);
+        // id_col 기본값: 첫 번째 컬럼
+        const resolvedIdCol = (idCol ?? columnNames[0] ?? "").trim();
+        if (!resolvedIdCol) {
+            throw new Error("id_col is required: provide explicitly or include at least one column to default to the first column.");
+        }
+
+        // 테이블 생성 트랜잭션 빌드 + 전송 (IDL: (table_name, column_names, id_col, ext_keys))
+        const crtTx = await buildCreateTableTx(signerPk, rootPda, tableName, columnNames, resolvedIdCol, extKeys ?? []);
         const createSignature = await this.txSend(connection, crtTx, keypair);
 
         return {
@@ -87,7 +93,7 @@ export class IQDB {
 
     // 2) Update table columns: 테이블 PDA 존재 검사 후 updateDBTable 사용
     // 존재하지 않으면 Root 의 table_names 읽어서 에러로 안내
-    static async updateTableColumns(tableName: string, columnNames: string[]): Promise<UpdateColumnsResult> {
+    static async updateTableColumns(tableName: string, columnNames: string[], idCol?: string, extKeys: string[] = []): Promise<UpdateColumnsResult> {
         const provider = getProvider();
         const { connection } = provider;
         const signer = provider.wallet;
@@ -127,12 +133,72 @@ export class IQDB {
             }
         }
 
-        // 업데이트 트랜잭션 빌드 + 전송
-        const updTx = await buildUpdateTableTx(signerPk, rootPda, tableName, columnNames);
+        // id_col 기본값: 첫 번째 컬럼
+        const resolvedIdCol = (idCol ?? columnNames[0] ?? "").trim();
+        if (!resolvedIdCol) {
+            throw new Error("id_col is required when updating: provide explicitly or include at least one column to default to the first column.");
+        }
+
+        // 업데이트 트랜잭션 빌드 + 전송 (IDL: update_table(table_name, column_names, id_col, ext_keys))
+        const updTx = await buildUpdateTableTx(signerPk, rootPda, tableName, columnNames, resolvedIdCol, extKeys ?? []);
         const signature = await this.txSend(connection, updTx, keypair);
 
         return { signature, root: rootPda, table: tablePda };
     }
+
+    // 2.5) Create extension table with key "TableName/RowId/ExtKey"
+    // extKeysForExt는 기본적으로 빈 배열([])이지만, 원하면 전달 가능
+    static async createExtTable(
+        baseTableName: string,
+        rowId: string,
+        extKey: string,
+        extColumns: string[],
+        idCol?: string,
+        extKeysForExt: string[] = []
+    ): Promise<CreateTableResult> {
+        const provider = getProvider();
+        const { connection } = provider;
+        const signer = provider.wallet;
+        const keypair = (signer as any).payer;
+        const signerPk = signer.publicKey;
+
+        const rootPda = pdaRoot(signerPk);
+
+        // 루트 존재 확인
+        const rootInfo = await connection.getAccountInfo(rootPda);
+        let initSignature: string | undefined;
+        let initialized = false;
+
+        if (!rootInfo) {
+            const initTx = await initializeRoot(signerPk);
+            initSignature = await this.txSend(connection, initTx, keypair);
+            initialized = true;
+        }
+
+        const extTableName = `${baseTableName}/${rowId}/${extKey}`;
+        const tableSeed = enc.encode(extTableName);
+        const tablePda = pdaTable(rootPda, tableSeed);
+
+        // id_col 기본값: 첫 번째 컬럼
+        const resolvedIdCol = (idCol ?? extColumns[0] ?? "").trim();
+        if (!resolvedIdCol) {
+            throw new Error("id_col is required for extension table: provide explicitly or include at least one column to default to the first column.");
+        }
+
+        // 확장 테이블 생성 (extKeysForExt 기본은 [], 필요 시 전달)
+        const crtTx = await buildCreateTableTx(signerPk, rootPda, extTableName, extColumns, resolvedIdCol, (extKeysForExt ?? []));
+        const createSignature = await this.txSend(connection, crtTx, keypair);
+
+        return {
+            initialized,
+            initSignature,
+            createSignature,
+            root: rootPda,
+            table: tablePda,
+        };
+    }
+
+
 
     // 3) Update table list(root.table_names 업데이트): IDL의 루트 업데이트 함수를 동적 탐색하여 호출
     static async updateTableList(tableNames: string[]): Promise<UpdateTableListResult> {

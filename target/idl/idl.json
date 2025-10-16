@@ -255,6 +255,16 @@
           "type": {
             "vec": "bytes"
           }
+        },
+        {
+          "name": "id_col",
+          "type": "bytes"
+        },
+        {
+          "name": "ext_keys",
+          "type": {
+            "vec": "bytes"
+          }
         }
       ]
     },
@@ -1050,6 +1060,16 @@
           "type": {
             "vec": "bytes"
           }
+        },
+        {
+          "name": "id_col",
+          "type": "bytes"
+        },
+        {
+          "name": "ext_keys",
+          "type": {
+            "vec": "bytes"
+          }
         }
       ]
     },
@@ -1375,6 +1395,16 @@
       "code": 6008,
       "name": "Overflow",
       "msg": "Overflow"
+    },
+    {
+      "code": 6009,
+      "name": "EmptyIdCol",
+      "msg": "ID column is required"
+    },
+    {
+      "code": 6010,
+      "name": "IdColNotInColumns",
+      "msg": "ID column must exist in column_names"
     }
   ],
   "types": [
@@ -1415,6 +1445,16 @@
         "fields": [
           {
             "name": "column_names",
+            "type": {
+              "vec": "bytes"
+            }
+          },
+          {
+            "name": "id_col",
+            "type": "bytes"
+          },
+          {
+            "name": "ext_keys",
             "type": {
               "vec": "bytes"
             }

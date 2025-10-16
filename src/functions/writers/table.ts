@@ -17,7 +17,9 @@ export async function updateDBTable(
   signer: PublicKey,
   root: PublicKey,
   tableName: string,
-  columnNames: string[]
+  columnNames: string[],
+  idCol?: string,
+  extKeys: string[] = []
 ) {
   const program = await getProgram();
 
@@ -46,9 +48,15 @@ export async function updateDBTable(
   // Args
   const tableNameBuf = Buffer.from(tableName, "utf8");
   const columnBufs = columnNames.map((s) => Buffer.from(s, "utf8"));
+  const resolvedIdCol = (idCol ?? columnNames[0] ?? "").trim();
+  if (!resolvedIdCol) {
+    throw new Error("id_col is required when updating: provide explicitly or include at least one column to default to the first column.");
+  }
+  const idColBuf = Buffer.from(resolvedIdCol, "utf8");
+  const extBufs = (extKeys || []).map((s) => Buffer.from(s, "utf8"));
 
   // Instruction
-  const ix = await upd(tableNameBuf, columnBufs)
+  const ix = await upd(tableNameBuf, columnBufs, idColBuf, extBufs)
     .accounts({
       root,
       table,
@@ -64,17 +72,28 @@ export async function createTable(
     signer: PublicKey,
     root: PublicKey,
     tableName: string,
-    columnNames: string[]
+    columnNames: string[],
+    idCol?: string,
+    extKeys: string[] = []
 ) {
     const tableSeed = enc.encode(tableName);
     const table = pdaTable(root, tableSeed);
     const instructionTable = pdaInstructionTable(root, tableSeed);
     const tableNameBuf = Buffer.from(tableName, "utf8");
     const columnBufs   = columnNames.map(s => Buffer.from(s, "utf8"));
+
+    // id_col 기본값: 첫 번째 컬럼
+    const resolvedIdCol = (idCol ?? columnNames[0] ?? "").trim();
+    if (!resolvedIdCol) {
+        throw new Error("id_col is required: provide explicitly or include at least one column to default to the first column.");
+    }
+    const idColBuf = Buffer.from(resolvedIdCol, "utf8");
+    const extBufs = (extKeys || []).map(s => Buffer.from(s, "utf8"));
+
     const program = await getProgram();
 
     const ix = await program.methods
-        .createTable(tableNameBuf, columnBufs)
+        .createTable(tableNameBuf, columnBufs, idColBuf, extBufs)
         .accounts({
             root,
             signer,

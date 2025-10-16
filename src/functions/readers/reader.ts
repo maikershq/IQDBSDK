@@ -124,13 +124,19 @@ export async function searchTableByName({
         throw new Error(`Table PDA not found for name '${tableName}': ${tablePda.toBase58()}`);
     }
 
-    // read columns from table account (best-effort)
+    // read columns + id_col + ext_keys from table account (best-effort)
     let columns: string[] = [];
+    let idCol: string | undefined;
+    let extKeys: string[] = [];
     try {
         const decoded = await fetchAndDecode<any>(connection, accCoder, tablePda, "Table");
         columns = decoded ? (decoded.column_names ?? []).map((v: any) => toStr(v)) : [];
+        idCol = decoded?.id_col ? toStr(decoded.id_col) : undefined;
+        extKeys = Array.isArray(decoded?.ext_keys) ? decoded.ext_keys.map((v: any) => toStr(v)) : [];
     } catch {
         columns = [];
+        idCol = undefined;
+        extKeys = [];
     }
 
     const targets: PublicKey[] = [tablePda, ...(instPda ? [instPda] : [])];
@@ -172,6 +178,8 @@ export async function searchTableByName({
     return {
         tableName,
         columns,
+        idCol,
+        extKeys,
         tablePda,
         instPda,
         rows
@@ -202,25 +210,57 @@ export async function readTxRefPretty({
 
     const { tableNames } = await readRootAndTables(connection, accCoder, user);
 
-    const results = await Promise.all(
+    // 1) 기본 테이블들 조회
+    const baseResults = await Promise.all(
         tableNames.map(async (name) => {
             try {
                 const r = await searchTableByName({ idlPath, userPubkey, programIdStr, tableName: name, maxTx });
-                return { name, rows: r.rows, columns: r.columns, tablePda: r.tablePda, instPda: r.instPda };
+                return { name, rows: r.rows, columns: r.columns, idCol: r.idCol, extKeys: r.extKeys, tablePda: r.tablePda, instPda: r.instPda };
             } catch {
-                return { name, rows: [] as Row[], columns: [] as string[], tablePda: null as any, instPda: null as any };
+                return { name, rows: [] as Row[], columns: [] as string[], idCol: undefined, extKeys: [] as string[], tablePda: null as any, instPda: null as any };
             }
         })
     );
 
+    // 2) 각 기본 테이블의 행을 스캔해 확장 테이블 이름 "TableName/RowId/ExtKey" 생성
+    const extNameSet = new Set<string>();
+    for (const r of baseResults) {
+        if (!r.idCol || !r.extKeys || r.extKeys.length === 0) continue;
+        for (const row of r.rows) {
+            const rowIdVal = (row as any)?.[r.idCol];
+            if (rowIdVal == null) continue;
+            const rowIdStr = String(rowIdVal);
+            for (const ek of r.extKeys) {
+                extNameSet.add(`${r.name}/${rowIdStr}/${ek}`);
+            }
+        }
+    }
+    const extTableNames = Array.from(extNameSet);
+
+    // 3) 확장 테이블들 조회
+    const extResults = await Promise.all(
+        extTableNames.map(async (name) => {
+            try {
+                const r = await searchTableByName({ idlPath, userPubkey, programIdStr, tableName: name, maxTx });
+                return { name, rows: r.rows, columns: r.columns, idCol: r.idCol, extKeys: r.extKeys, tablePda: r.tablePda, instPda: r.instPda };
+            } catch {
+                return { name, rows: [] as Row[], columns: [] as string[], idCol: undefined, extKeys: [] as string[], tablePda: null as any, instPda: null as any };
+            }
+        })
+    );
+
+    // 4) 결과 합치기 + 출력
+    const allNames = [...tableNames, ...extTableNames];
+    const allResults = [...baseResults, ...extResults];
+
     const rowsByTable: Record<string, Row[]> = {};
     const tablesMeta: Record<string, { columns: string[], tablePda: PublicKey, instPda: PublicKey | null }> = {};
-    for (const r of results) {
+    for (const r of allResults) {
         rowsByTable[r.name] = r.rows;
         tablesMeta[r.name] = { columns: r.columns, tablePda: r.tablePda, instPda: r.instPda };
     }
 
-    printTables(tableNames, tablesMeta, rowsByTable, perTableLimit);
+    printTables(allNames, tablesMeta, rowsByTable, perTableLimit);
     console.log("✅ Done.");
 }
 
