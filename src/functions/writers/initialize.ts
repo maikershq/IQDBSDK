@@ -1,7 +1,7 @@
 
 
-import {pdaInstructionTable, pdaRoot, pdaTable, pdaTargetTxRef, pdaTxRef} from "../provider/pda.provider";
-import {getProgram} from "./tools";
+import {pdaInstructionTable, pdaRoot, pdaTable, pdaTargetTxRef, pdaTxRef} from "../../provider/pda.provider";
+import {getProgram} from "../../utils/anchorItems";
 import {
     Transaction,
     PublicKey,

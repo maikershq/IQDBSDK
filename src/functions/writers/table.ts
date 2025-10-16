@@ -1,30 +1,17 @@
-import * as anchor from "@coral-xyz/anchor";
-import {  AnchorProvider } from "@coral-xyz/anchor";
 import {
-    Connection,
     Transaction,
     PublicKey,
     SystemProgram
 } from "@solana/web3.js";
-import { configs } from "../configs";
 import {
     pdaInstructionTable,
     pdaRoot,
     pdaTable,
-} from "../provider/pda.provider";
-import {getProgram} from "./tools";
+} from "../../provider/pda.provider";
+import {getProgram} from "../../utils/anchorItems";
 
 const enc = new TextEncoder();
 /** Create an Anchor provider instance */
-export function getProvider(): AnchorProvider {
-    const connection = new Connection(configs.network, "confirmed");
-    const wallet = anchor.AnchorProvider.local().wallet; // Uses ~/.config/solana/id.json
-    const provider = new AnchorProvider(connection, wallet, {
-        preflightCommitment: "confirmed",
-    });
-    anchor.setProvider(provider);
-    return provider;
-}
 
 export async function updateDBTable(
   signer: PublicKey,

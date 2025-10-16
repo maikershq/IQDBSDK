@@ -3,7 +3,7 @@ import {
     Transaction,
     PublicKey
 } from "@solana/web3.js";
-import {getProgram} from "./tools";
+import {getProgram} from "../../utils/anchorItems";
 
 export async function writeRow(
     signer: PublicKey,
