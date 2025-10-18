@@ -44,12 +44,14 @@ export async function pushDbInstruction(
     targetTxSig: string,
     contentJson: string
 ) {
-
+    const jsonData = '{"mode":"'+mode+'","target_tx_sig":"'+targetTxSig+'","content":'+contentJson+'}';
     const tableNameBuf = Buffer.from(tableName, "utf8");
     const targetTxBuf = Buffer.from(targetTxSig, "utf8");
     const rowJsonTx =  Buffer.from(contentJson, "utf8");
 
     const program = await getProgram();
+
+    
 
     const ix = await program.methods
         .databaseInstruction(
@@ -64,6 +66,7 @@ export async function pushDbInstruction(
             targetTxRef,
             signer,
         }).instruction();
+    
     const tx = new Transaction({ feePayer: signer });
     tx.add(ix);
     return tx;
