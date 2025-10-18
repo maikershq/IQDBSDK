@@ -1,9 +1,10 @@
 import IQDB from "./IQDB";
 import { readTxRefPretty, searchTableByName } from "./functions/readers/reader";
 import { getProvider } from "./utils/anchorItems";
-import { pdaRoot, pdaTable, pdaTxRef } from "./provider/pda.provider";
-import { writeRow } from "./functions/writers/insertRow";
-import { sendAndConfirmTransaction } from "@solana/web3.js";
+import { pdaInstructionTable, pdaRoot, pdaTable, pdaTargetTxRef, pdaTxRef } from "./provider/pda.provider";
+import { writeRow, pushDbInstruction } from "./functions/writers/insertRow";
+import { sendAndConfirmTransaction, PublicKey } from "@solana/web3.js";
+import { instructionFilter } from "./functions/readers/filter";
 
 const enc = new TextEncoder();
 
@@ -53,7 +54,7 @@ async function main() {
   const baseTablePda = pdaTable(rootPda, enc.encode(tableName));
   const txRefPda = pdaTxRef(signerPk);
 
-  // 1) 기본 테이블 생성 (id_col + ext_keys 등록)
+//  1) 기본 테이블 생성 (id_col + ext_keys 등록)
   try {
     console.log(`\n[1] Creating base table '${tableName}' with columns: ${JSON.stringify(baseColumns)}, id_col: '${idCol || "(auto-first)"}', ext: ${JSON.stringify(extKeys)}`);
     const created = await IQDB.createTable(tableName, baseColumns, idCol || undefined, extKeys);
@@ -114,7 +115,7 @@ async function main() {
     console.error("  ! updateTableList failed:", e?.message ?? e);
   }
 
-  // 4) 개별 확장 테이블 읽기 및 프린트
+//  4) 개별 확장 테이블 읽기 및 프린트
   try {
     console.log(`\n[4] Reading and printing extension tables ...`);
     const userPubkey = signerPk.toBase58();
@@ -150,7 +151,49 @@ async function main() {
   } catch (e: any) {
     console.error("  ! readTxRefPretty failed:", e?.message ?? e);
   }
+  
 
+  // test instructionFilter
+  try {
+    console.log(`\n[6] Testing instructionFilter function ...`);
+    const result = await instructionFilter('catfood');
+    console.log("  - instructionFilter result:", result);
+  } catch (e: any) {
+    console.error("  ! instructionFilter failed:", e?.message ?? e);
+  }
+
+
+// insert instruction row test
+  try {
+    const userPubkey = signerPk as PublicKey;
+    const rootPda = pdaRoot(signerPk);
+    const instructionTablePda = pdaInstructionTable(rootPda, enc.encode('catfood'));
+    const txRefPda = pdaTxRef(signerPk);
+    const targetTxRefPda = pdaTargetTxRef(signerPk);
+    const tableName = 'catfood';
+    const mode = 'update';
+    const targetTxSig = '4GJbqp8Z5p4gYNDu766QPBCZ52mp49P1w9yB3HFnyAa3yPjZ87kAoyHhD4fKu7LqxPJBb4KKDWL74PLghrjRAMNM';
+    const contentJson = '{"name":"beef","price":200}';
+    
+    const tx = await pushDbInstruction(
+      userPubkey,
+      rootPda,
+      instructionTablePda,
+      txRefPda,
+      targetTxRefPda,
+      tableName,
+      mode,
+      targetTxSig,
+      contentJson
+    );
+    const sig = await sendAndConfirmTransaction(connection, tx, [keypair]);
+    console.log(`  - wrote instruction row (sig: ${sig})`
+    );
+
+  } catch (e: any) {
+    console.error("  ! write instruction row failed:", e?.message ?? e);
+  }
+  
   console.log("\n✅ Done.");
 }
 

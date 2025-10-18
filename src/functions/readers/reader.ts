@@ -123,6 +123,10 @@ export async function searchTableByName({
     if (!tableInfo) {
         throw new Error(`Table PDA not found for name '${tableName}': ${tablePda.toBase58()}`);
     }
+    const instTableInfo = await connection.getAccountInfo(instPda);
+    if (!instTableInfo) {
+        throw new Error(`Table PDA not found for name '${tableName + 'instruction'}': ${instPda.toBase58()}`);
+    }
 
     // read columns + id_col + ext_keys from table account (best-effort)
     let columns: string[] = [];
@@ -139,7 +143,19 @@ export async function searchTableByName({
         extKeys = [];
     }
 
-    const targets: PublicKey[] = [tablePda, ...(instPda ? [instPda] : [])];
+    // process targets from instruction pda separately
+
+    //const targets: PublicKey[] = [tablePda, ...(instPda ? [instPda] : [])];
+    const targets: PublicKey[] = [tablePda];
+    const instruTargets: PublicKey[] = [...(instPda ? [instPda] : [])];
+    const programIdB58 = programId.toBase58();
+
+    interface sigContent {
+        signature: string;
+        content: any;
+    }
+
+    const sigContentRows: sigContent[] = [];
 
     const signatureLists = await Promise.all(targets.map(addr => getSignaturesFor(addr, connection, maxTx)));
     const sigMap = new Map<string, ConfirmedSignatureInfo>();
@@ -151,7 +167,7 @@ export async function searchTableByName({
     const sigs = Array.from(sigMap.values()).sort((a, b) => (b.blockTime || 0) - (a.blockTime || 0)).slice(0, maxTx);
 
     const rows: Row[] = [];
-    const programIdB58 = programId.toBase58();
+    
     for (const s of sigs) {
         const tx = await connection.getTransaction(s.signature, { maxSupportedTransactionVersion: 0 });
         if (!tx) continue;
@@ -162,6 +178,13 @@ export async function searchTableByName({
                     const nameInIx = toStr(d.data.table_name ?? d.data[0]);
                     if (nameInIx !== tableName) continue;
                     const payloadStr = toStr(d.data.row_json_tx ?? d.data[1]);
+
+                    const sigContentObj: sigContent = {
+                        signature: s.signature,
+                        content: tryParseJsonLoose(payloadStr)
+                    };
+                    sigContentRows.push(sigContentObj);
+
                     rows.push(tryParseJsonLoose(payloadStr));
                 } else if (d.name === "database_instruction") {
                     const nameInIx = toStr(d.data.table_name ?? d.data[0]);
@@ -175,6 +198,53 @@ export async function searchTableByName({
         }
     }
 
+
+    // handle instruction table rows
+    interface instructionRow {
+        signature: string;
+        content: any;
+    }
+    const targetContent: instructionRow[] = [];
+
+    
+    const instruSignatureLists = await Promise.all(instruTargets.map(addr => getSignaturesFor(addr, connection, maxTx)));
+    const instruSigMap = new Map<string, ConfirmedSignatureInfo>();
+    for (const list of instruSignatureLists) {
+        for (const s of list) {
+            if (!instruSigMap.has(s.signature)) instruSigMap.set(s.signature, s);
+        }
+    }
+    const instruSigs = Array.from(instruSigMap.values()).sort((a, b) => (b.blockTime || 0) - (a.blockTime || 0)).slice(0, maxTx);
+
+    const instruRows: Row[] = [];
+    
+    for (const s of instruSigs) {
+
+        const tx = await connection.getTransaction(s.signature, { maxSupportedTransactionVersion: 0 });
+        if (!tx) continue;
+        const decoded = decodeAllIxsFromTx(tx as any, programIdB58, ixCoder);
+        for (const d of decoded) {
+
+            try {
+                if (d.name === "database_instruction") {
+                    const nameInIx = toStr(d.data.table_name ?? d.data[0]);
+                    if (nameInIx !== tableName) continue;
+                    const contentStr = toStr(d.data.contentJsonTx ?? d.data.content_json_tx ?? d.data[3]);
+                    const targetInIx = toStr(d.data.target_tx ?? d.data[1]);
+                    const targetsRowsObj: instructionRow = {
+                        signature: targetInIx,
+                        content: tryParseJsonLoose(contentStr)
+                    };
+                    targetContent.push(targetsRowsObj);
+                    instruRows.push(tryParseJsonLoose(contentStr));
+                }
+            } catch {
+                // skip decode errors for this tx
+            }
+        }
+    }
+
+
     return {
         tableName,
         columns,
@@ -182,7 +252,14 @@ export async function searchTableByName({
         extKeys,
         tablePda,
         instPda,
-        rows
+        rows,
+        sigMap,
+        instruSigMap,
+        targets,
+        instruTargets,
+        instruRows,
+        targetContent,
+        sigContentRows
     };
 }
 
