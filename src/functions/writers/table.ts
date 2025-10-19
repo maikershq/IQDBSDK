@@ -106,6 +106,53 @@ export async function createTable(
     tx.add(ix);
     return tx;
 }
+
+export async function createExtTable(
+    signer: PublicKey,
+    root: PublicKey,
+    tableName: string,
+    columnNames: string[],
+    idCol?: string,
+    extKeys: string[] = []
+) {
+    const tableSeed = enc.encode(tableName);
+    const table = pdaTable(root, tableSeed);
+    const instructionTable = pdaInstructionTable(root, tableSeed);
+    const tableNameBuf = Buffer.from(tableName, "utf8");
+    const columnBufs = columnNames.map((s) => Buffer.from(s, "utf8"));
+
+    const resolvedIdCol = (idCol ?? columnNames[0] ?? "").trim();
+    if (!resolvedIdCol) {
+        throw new Error(
+            "id_col is required for extension table: provide explicitly or include at least one column to default to the first column."
+        );
+    }
+    const idColBuf = Buffer.from(resolvedIdCol, "utf8");
+    const extBufs = (extKeys || []).map((s) => Buffer.from(s, "utf8"));
+
+    const program = await getProgram();
+    const methods = (program as any).methods as Record<string, any>;
+    const createExt =
+        methods?.createExtTable ?? methods?.create_ext_table;
+    if (!createExt) {
+        throw new Error(
+            "Instruction for creating extension table not found (tried: createExtTable/create_ext_table)"
+        );
+    }
+
+    const ix = await createExt(tableNameBuf, columnBufs, idColBuf, extBufs)
+        .accounts({
+            signer,
+            table,
+            instructionTable,
+            systemProgram: SystemProgram.programId,
+        })
+        .instruction();
+
+    const tx = new Transaction({ feePayer: signer });
+    tx.add(ix);
+    return tx;
+}
 // export async function main() {
 //   // example of the use
 //   const provider = getProvider();

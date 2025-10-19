@@ -12,7 +12,7 @@ import { pdaRoot, pdaTable } from "./provider/pda.provider";
 
 
 import { initializeRoot } from "./functions/writers/initialize";
-import { createTable as buildCreateTableTx, updateDBTable as buildUpdateTableTx } from "./functions/writers/table";
+import { createExtTable as buildCreateExtTableTx, createTable as buildCreateTableTx, updateDBTable as buildUpdateTableTx } from "./functions/writers/table";
 
 
 import { toStr } from "./utils/bytes";
@@ -186,7 +186,7 @@ export class IQDB {
         }
 
         // 확장 테이블 생성 (extKeysForExt 기본은 [], 필요 시 전달)
-        const crtTx = await buildCreateTableTx(signerPk, rootPda, extTableName, extColumns, resolvedIdCol, (extKeysForExt ?? []));
+        const crtTx = await buildCreateExtTableTx(signerPk, rootPda, extTableName, extColumns, resolvedIdCol, (extKeysForExt ?? []));
         const createSignature = await this.txSend(connection, crtTx, keypair);
 
         return {
