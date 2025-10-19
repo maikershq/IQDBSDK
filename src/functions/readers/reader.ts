@@ -263,6 +263,53 @@ export async function searchTableByName({
     };
 }
 
+export async function getTableColumns({
+    idlPath,
+    userPubkey,
+    programIdStr,
+    tableName,
+    maxTx = 100
+}: {
+    idlPath: string;
+    userPubkey: string;
+    programIdStr?: string;
+    tableName: string;
+    maxTx?: number;
+}) {
+    const idl = loadIdlFromFile(idlPath);
+    const accCoder = makeAccountsCoder(idl);
+    const connection = new Connection(configs.network, "confirmed");
+
+    const user = new PublicKey(userPubkey);
+
+    // derive PDAs directly from root and table name
+    const rootPda = pdaRoot(user);
+    const seed = new TextEncoder().encode(tableName);
+    const tablePda = pdaTable(rootPda, seed);
+    const instPda = pdaInstructionTable(rootPda, seed);
+
+    // ensure table account exists; if not, throw
+    const tableInfo = await connection.getAccountInfo(tablePda);
+    if (!tableInfo) {
+        throw new Error(`Table PDA not found for name '${tableName}': ${tablePda.toBase58()}`);
+    }
+
+    // read columns from table account (best-effort)
+    let columns: string[] = [];
+    try {
+        const decoded = await fetchAndDecode<any>(connection, accCoder, tablePda, "Table");
+        columns = decoded ? (decoded.column_names ?? []).map((v: any) => toStr(v)) : [];
+    } catch {
+        columns = [];
+    }
+
+    return {
+        tableName,
+        columns,
+        tablePda
+    };
+}
+
 /* ---------------------- main read entry ---------------------- */
 export async function readTxRefPretty({
     idlPath,

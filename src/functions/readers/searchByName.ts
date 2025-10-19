@@ -102,7 +102,7 @@ export async function searchTableByName({
     };
 }
 
-// Search rows for a table by scanning transactions on its table PDA (and instruction PDA if present)
+
 export async function getTableColumns({
     idlPath,
     userPubkey,

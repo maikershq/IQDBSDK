@@ -1,7 +1,7 @@
 
 import { PublicKey } from "@solana/web3.js";
 import { getProvider } from "../../utils/anchorItems";
-import { readTxRefPretty, searchTableByName } from "./reader";
+import { readTxRefPretty, searchTableByName, getTableColumns } from "./reader";
 
 
 export async function instructionFilter(tableName?: string): Promise<any> {
@@ -15,6 +15,12 @@ export async function instructionFilter(tableName?: string): Promise<any> {
 
 
     try {
+    //         idlPath,
+    // userPubkey,
+    // programIdStr,
+    // tableName,
+    // maxTx = 100
+
         const table = await searchTableByName({
         idlPath: "./target/idl/idl.json",
         userPubkey: userPubkey,
