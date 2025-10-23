@@ -26,7 +26,7 @@
           "signer": true
         },
         {
-          "name": "table",
+          "name": "root",
           "writable": true,
           "pda": {
             "seeds": [
@@ -38,9 +38,68 @@
                   100,
                   98,
                   45,
-                  101,
-                  120,
-                  116,
+                  114,
+                  111,
+                  111,
+                  116
+                ]
+              },
+              {
+                "kind": "const",
+                "value": [
+                  96,
+                  131,
+                  22,
+                  152,
+                  63,
+                  80,
+                  151,
+                  20,
+                  81,
+                  195,
+                  185,
+                  153,
+                  131,
+                  182,
+                  220,
+                  30,
+                  206,
+                  37,
+                  57,
+                  59,
+                  133,
+                  61,
+                  1,
+                  98,
+                  182,
+                  21,
+                  30,
+                  155,
+                  67,
+                  108,
+                  237,
+                  80
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "signer"
+              }
+            ]
+          }
+        },
+        {
+          "name": "table",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  113,
+                  100,
+                  98,
                   45,
                   116,
                   97,
@@ -88,11 +147,11 @@
               },
               {
                 "kind": "account",
-                "path": "signer"
+                "path": "root"
               },
               {
                 "kind": "arg",
-                "path": "table_name"
+                "path": "table_seed"
               }
             ]
           }
@@ -110,10 +169,6 @@
                   100,
                   98,
                   45,
-                  101,
-                  120,
-                  116,
-                  45,
                   116,
                   97,
                   98,
@@ -160,11 +215,11 @@
               },
               {
                 "kind": "account",
-                "path": "signer"
+                "path": "root"
               },
               {
                 "kind": "arg",
-                "path": "table_name"
+                "path": "table_seed"
               },
               {
                 "kind": "const",
@@ -191,6 +246,10 @@
         }
       ],
       "args": [
+        {
+          "name": "table_seed",
+          "type": "bytes"
+        },
         {
           "name": "table_name",
           "type": "bytes"
@@ -357,7 +416,7 @@
               },
               {
                 "kind": "arg",
-                "path": "table_name"
+                "path": "table_seed"
               }
             ]
           }
@@ -425,7 +484,7 @@
               },
               {
                 "kind": "arg",
-                "path": "table_name"
+                "path": "table_seed"
               },
               {
                 "kind": "const",
@@ -452,6 +511,10 @@
         }
       ],
       "args": [
+        {
+          "name": "table_seed",
+          "type": "bytes"
+        },
         {
           "name": "table_name",
           "type": "bytes"
@@ -611,7 +674,7 @@
               },
               {
                 "kind": "arg",
-                "path": "table_name"
+                "path": "table_seed"
               },
               {
                 "kind": "const",
@@ -777,6 +840,10 @@
         }
       ],
       "args": [
+        {
+          "name": "table_seed",
+          "type": "bytes"
+        },
         {
           "name": "table_name",
           "type": "bytes"
@@ -1101,7 +1168,7 @@
       ],
       "args": [
         {
-          "name": "new_table_names",
+          "name": "new_table_seeds",
           "type": {
             "vec": "bytes"
           }
@@ -1246,7 +1313,7 @@
               },
               {
                 "kind": "arg",
-                "path": "table_name"
+                "path": "table_seed"
               }
             ]
           }
@@ -1257,6 +1324,10 @@
         }
       ],
       "args": [
+        {
+          "name": "table_seed",
+          "type": "bytes"
+        },
         {
           "name": "table_name",
           "type": "bytes"
@@ -1416,7 +1487,7 @@
               },
               {
                 "kind": "arg",
-                "path": "table_name"
+                "path": "table_seed"
               }
             ]
           }
@@ -1491,6 +1562,10 @@
         }
       ],
       "args": [
+        {
+          "name": "table_seed",
+          "type": "bytes"
+        },
         {
           "name": "table_name",
           "type": "bytes"
@@ -1611,6 +1686,11 @@
       "code": 6010,
       "name": "IdColNotInColumns",
       "msg": "ID column must exist in column_names"
+    },
+    {
+      "code": 6011,
+      "name": "NameTooLong",
+      "msg": "Table name too long"
     }
   ],
   "types": [
@@ -1636,7 +1716,13 @@
             "type": "pubkey"
           },
           {
-            "name": "table_names",
+            "name": "table_seeds",
+            "type": {
+              "vec": "bytes"
+            }
+          },
+          {
+            "name": "global_table_seeds",
             "type": {
               "vec": "bytes"
             }
@@ -1664,6 +1750,10 @@
             "type": {
               "vec": "bytes"
             }
+          },
+          {
+            "name": "name",
+            "type": "bytes"
           }
         ]
       }

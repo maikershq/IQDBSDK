@@ -6,6 +6,7 @@ import {
     sendAndConfirmTransaction,
     SystemProgram,
 } from "@solana/web3.js";
+import { Buffer } from "buffer";
 
 
 import { pdaRoot, pdaTable } from "./provider/pda.provider";
@@ -15,10 +16,9 @@ import { initializeRoot } from "./functions/writers/initialize";
 import { createExtTable as buildCreateExtTableTx, createTable as buildCreateTableTx, updateDBTable as buildUpdateTableTx } from "./functions/writers/table";
 
 
-import { toStr } from "./utils/bytes";
-import {getProvider,getProgram} from "./utils/anchorItems";
-
-const enc = new TextEncoder();
+import { toStr, toU8 } from "./utils/bytes";
+import { getProvider, getProgram } from "./utils/anchorItems";
+import { deriveSeedBytes } from "./utils/seed";
 
 type CreateTableResult = {
     initialized: boolean;
@@ -58,8 +58,8 @@ export class IQDB {
         const signerPk = signer.publicKey;
 
         const rootPda = pdaRoot(signerPk);
-        const tableSeed = enc.encode(tableName);
-        const tablePda = pdaTable(rootPda, tableSeed);
+        const tableSeedBytes = deriveSeedBytes(tableName);
+        const tablePda = pdaTable(rootPda, tableSeedBytes);
 
         // 루트 존재 확인
         const rootInfo = await connection.getAccountInfo(rootPda);
@@ -79,7 +79,7 @@ export class IQDB {
         }
 
         // 테이블 생성 트랜잭션 빌드 + 전송 (IDL: (table_name, column_names, id_col, ext_keys))
-        const crtTx = await buildCreateTableTx(signerPk, rootPda, tableName, columnNames, resolvedIdCol, extKeys ?? []);
+        const crtTx = await buildCreateTableTx(signerPk, tableName, columnNames, {idColumn:resolvedIdCol, extKeys:extKeys});
         const createSignature = await this.txSend(connection, crtTx, keypair);
 
         return {
@@ -101,8 +101,8 @@ export class IQDB {
         const signerPk = signer.publicKey;
 
         const rootPda = pdaRoot(signerPk);
-        const tableSeed = enc.encode(tableName);
-        const tablePda = pdaTable(rootPda, tableSeed);
+        const tableSeedBytes = deriveSeedBytes(tableName);
+        const tablePda = pdaTable(rootPda, tableSeedBytes);
 
         const tableInfo = await connection.getAccountInfo(tablePda);
         if (!tableInfo) {
@@ -116,14 +116,38 @@ export class IQDB {
                     await (program.account as any).root.fetchNullable(rootPda)
                     : await (program.account as any).root.fetch(rootPda);
 
-                const tableNames: string[] = Array.isArray(rootAcc?.table_names)
-                    ? rootAcc.table_names.map((v: any) => toStr(v))
-                    : Array.isArray(rootAcc?.tableNames)
-                        ? rootAcc.tableNames.map((v: any) => toStr(v))
+                const rawSeeds: any[] = Array.isArray(rootAcc?.table_seeds)
+                    ? rootAcc.table_seeds
+                    : Array.isArray(rootAcc?.tableSeeds)
+                        ? rootAcc.tableSeeds
                         : [];
 
+                let existingNames: string[] = [];
+                if (rawSeeds.length > 0) {
+                    existingNames = await Promise.all(
+                        rawSeeds.map(async (seed: any) => {
+                            const seedBytes = toU8(seed);
+                            const seedHex = Buffer.from(seedBytes).toString("hex");
+                            try {
+                                const tablePk = pdaTable(rootPda, seedBytes);
+                                const tableAcc: any = await (program.account as any)?.table?.fetch?.(tablePk);
+                                const decodedName = tableAcc?.name ? toStr(tableAcc.name) : undefined;
+                                return decodedName || seedHex;
+                            } catch {
+                                return seedHex;
+                            }
+                        })
+                    );
+                } else {
+                    existingNames = Array.isArray(rootAcc?.table_names)
+                        ? rootAcc.table_names.map((v: any) => toStr(v))
+                        : Array.isArray(rootAcc?.tableNames)
+                            ? rootAcc.tableNames.map((v: any) => toStr(v))
+                            : [];
+                }
+
                 throw new Error(
-                    `Table '${tableName}' does not exist. Existing tables in root: [${tableNames.join(", ")}]`
+                    `Table '${tableName}' does not exist. Existing tables in root: [${existingNames.join(", ")}]`
                 );
             } catch (e: any) {
                 // root fetch 실패 시에도 명확한 에러 제공
@@ -176,8 +200,8 @@ export class IQDB {
         }
 
         const extTableName = `${baseTableName}/${rowId}/${extKey}`;
-        const tableSeed = enc.encode(extTableName);
-        const tablePda = pdaTable(rootPda, tableSeed);
+        const tableSeedBytes = deriveSeedBytes(extTableName);
+        const tablePda = pdaTable(rootPda, tableSeedBytes);
 
         // id_col 기본값: 첫 번째 컬럼
         const resolvedIdCol = (idCol ?? extColumns[0] ?? "").trim();
@@ -236,10 +260,11 @@ export class IQDB {
             );
         }
 
-        // 새 IDL(Vec<String>) 호환: 문자열 배열로 우선 시도, 실패 시 Buffer[]로 폴백
+        // 새 IDL(Vec<bytes>) 호환: 해시된 시드 배열을 우선 시도, 실패 시 문자열 배열로 폴백
         let ix;
+        const seedBuffers = tableNames.map((s) => Buffer.from(deriveSeedBytes(s)));
         try {
-            ix = await fn(tableNames)
+            ix = await fn(seedBuffers)
                 .accounts({
                     root: rootPda,
                     signer: signerPk,
@@ -248,8 +273,7 @@ export class IQDB {
                 })
                 .instruction();
         } catch (e) {
-            const namesBufs = tableNames.map((s) => Buffer.from(s, "utf8"));
-            ix = await fn(namesBufs)
+            ix = await fn(tableNames)
                 .accounts({
                     root: rootPda,
                     signer: signerPk,

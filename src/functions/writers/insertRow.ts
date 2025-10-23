@@ -3,8 +3,9 @@ import {
     Transaction,
     PublicKey
 } from "@solana/web3.js";
-import {getProgram} from "../../utils/anchorItems";
+import { getProgram } from "../../utils/anchorItems";
 import { getTableColumns } from "../readers/reader";    
+import { deriveSeedBytes } from "../../utils/seed";
 
 
 export async function writeRow(
@@ -17,16 +18,25 @@ export async function writeRow(
 ) {
 
     const program = await getProgram();
+    const tableSeedBytes = deriveSeedBytes(tableName);
+    const tableSeedBuf = Buffer.from(tableSeedBytes);
     const tableNameBuf = Buffer.from(tableName, "utf8");
     const rowJsonTx =  Buffer.from(rowJson, "utf8");
 
+    const methods = (program as any).methods as Record<string, any>;
+    const write =
+        methods?.write_data ??
+        methods?.writeData;
 
-    const ix = await program.methods
-        .writeData(tableNameBuf,rowJsonTx)
+    if (!write) {
+        throw new Error("write_data/writeData instruction not found on the program");
+    }
+
+    const ix = await write(tableSeedBuf, tableNameBuf, rowJsonTx)
         .accounts({
             root,
             table,
-            txRef,
+            tx_ref: txRef,
             signer,
         }).instruction();
     const tx = new Transaction({ feePayer: signer });
@@ -35,29 +45,6 @@ export async function writeRow(
 
 
 }
-
-// async function checkColumnsExist(
-//     tableName: string,
-//     contentJson: string,
-//     signer: PublicKey
-// ) {
-
-//     const columns = await getTableColumns({
-//         idlPath: "./target/idl/idl.json",
-//         userPubkey: signer.toBase58(),
-//         tableName: tableName,
-//     }); 
-
-//     const jsObject = JSON.parse(contentJson);
-//     for (const col of columns.columns) {
-//         if (!(col in jsObject)) {
-//             throw new Error(`Missing column '${col}' in provided JSON object.`);
-//         } else {
-//             console.log(`Column '${col}' is present with value: ${jsObject[col]}`);
-//         }
-//     }
-//     console.log("Parsed JSON Object: ", jsObject);
-// }
 
 export async function pushDbInstruction(
     signer: PublicKey,
@@ -98,33 +85,36 @@ export async function pushDbInstruction(
             //console.log(`Column '${col}' is valid for table '${tableName}'.`);
         }
     }
-    
-    // console.log("Parsed JSON Object: ", jsObject);
 
-    // console.log(" tableName: ", columns.tableName);
-    // console.log(" PDA : ", columns.tablePda.toBase58());
-    // console.log(" columns ", columns.columns);
-    
-    
+
+
+    const tableSeedBuf = Buffer.from(deriveSeedBytes(columns.tableSeed ?? tableName));
     const tableNameBuf = Buffer.from(tableName, "utf8");
     const targetTxBuf = Buffer.from(targetTxSig, "utf8");
     const rowJsonTx =  Buffer.from(contentJson, "utf8");
 
     const program = await getProgram();
 
-    
+    const methods = (program as any).methods as Record<string, any>;
+    const dbInstr =
+        methods?.database_instruction ??
+        methods?.databaseInstruction;
 
-    const ix = await program.methods
-        .databaseInstruction(
+    if (!dbInstr) {
+        throw new Error("database_instruction/databaseInstruction instruction not found on the program");
+    }
+
+    const ix = await dbInstr(
+            tableSeedBuf,
             tableNameBuf,
             targetTxBuf,
             rowJsonTx
         )
         .accounts({
             root,
-            instructionTable,
-            txRef,
-            targetTxRef,
+            instruction_table: instructionTable,
+            tx_ref: txRef,
+            target_tx_ref: targetTxRef,
             signer,
         }).instruction();
     

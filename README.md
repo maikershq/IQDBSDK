@@ -108,7 +108,7 @@ Notes:
 Programmatic usage:
 ------------------------------------------------------------------
 await readTxRefPretty({
-idlPath: "target/idl/iq_database.json",   // Set to your IDL path
+idlPath: "./idl/iq_database.json",   // Set to your IDL path
 userPubkey,                               // Uses current solana wallet by default
 maxTx: 100,                               // how many recent tx to scan
 perTableLimit: 20                         // optional, rows per table printed

@@ -4,14 +4,12 @@ import {
     SystemProgram
 } from "@solana/web3.js";
 import {
-    pdaInstructionTable,
-    pdaRoot,
+    pdaInstructionTable, pdaRoot,
     pdaTable,
 } from "../../provider/pda.provider";
-import {getProgram} from "../../utils/anchorItems";
+import { getProgram } from "../../utils/anchorItems";
+import { deriveSeedBytes } from "../../utils/seed";
 
-const enc = new TextEncoder();
-/** Create an Anchor provider instance */
 
 export async function updateDBTable(
   signer: PublicKey,
@@ -24,8 +22,8 @@ export async function updateDBTable(
   const program = await getProgram();
 
   // PDAs
-  const seed = enc.encode(tableName);
-  const table = pdaTable(root, seed);
+  const tableSeedBytes = deriveSeedBytes(tableName);
+  const table = pdaTable(root, tableSeedBytes);
 
   // Resolve method name variants from IDL
   const methods = (program as any).methods as Record<string, any>;
@@ -46,6 +44,7 @@ export async function updateDBTable(
   }
 
   // Args
+  const tableSeedBuf = Buffer.from(tableSeedBytes);
   const tableNameBuf = Buffer.from(tableName, "utf8");
   const columnBufs = columnNames.map((s) => Buffer.from(s, "utf8"));
   const resolvedIdCol = (idCol ?? columnNames[0] ?? "").trim();
@@ -56,7 +55,7 @@ export async function updateDBTable(
   const extBufs = (extKeys || []).map((s) => Buffer.from(s, "utf8"));
 
   // Instruction
-  const ix = await upd(tableNameBuf, columnBufs, idColBuf, extBufs)
+  const ix = await upd(tableSeedBuf, tableNameBuf, columnBufs, idColBuf, extBufs)
     .accounts({
       root,
       table,
@@ -68,40 +67,56 @@ export async function updateDBTable(
   tx.add(ix);
   return tx;
 }
+
 export async function createTable(
     signer: PublicKey,
-    root: PublicKey,
     tableName: string,
     columnNames: string[],
-    idCol?: string,
-    extKeys: string[] = []
+    options?: { idColumn?: string | number; extKeys?: string[] }
 ) {
-    const tableSeed = enc.encode(tableName);
-    const table = pdaTable(root, tableSeed);
-    const instructionTable = pdaInstructionTable(root, tableSeed);
-    const tableNameBuf = Buffer.from(tableName, "utf8");
-    const columnBufs   = columnNames.map(s => Buffer.from(s, "utf8"));
-
-    // id_col 기본값: 첫 번째 컬럼
-    const resolvedIdCol = (idCol ?? columnNames[0] ?? "").trim();
-    if (!resolvedIdCol) {
-        throw new Error("id_col is required: provide explicitly or include at least one column to default to the first column.");
-    }
-    const idColBuf = Buffer.from(resolvedIdCol, "utf8");
-    const extBufs = (extKeys || []).map(s => Buffer.from(s, "utf8"));
-
     const program = await getProgram();
 
-    const ix = await program.methods
-        .createTable(tableNameBuf, columnBufs, idColBuf, extBufs)
+    const root = pdaRoot(signer);
+    const table = pdaTable(root,tableName);
+    const instTable = pdaInstructionTable(root,tableName);
+
+    const methods = (program as any).methods as Record<string, any>
+    const create = methods?.create_table ?? methods?.createTable
+    if (!create) {
+        throw new Error('Instruction "create_table" not found in IDL')
+    }
+
+
+    const tableSeed = deriveSeedBytes(tableName);
+    const tableSeedBuf = Buffer.from(tableSeed)
+    const nameBuf = Buffer.from(tableName, 'utf8')
+    const colBufs = columnNames.map((s) => Buffer.from(s, 'utf8'))
+
+
+    const idOpt = options?.idColumn
+    const idName =
+        typeof idOpt === 'string'
+            ? idOpt
+            : typeof idOpt === 'number' && columnNames[idOpt]
+                ? columnNames[idOpt]
+                : columnNames[0]
+    if (!idName) throw new Error('idColumn is required to create table')
+    const idColBuf = Buffer.from(idName, 'utf8')
+
+    const extKeys = options?.extKeys ?? []
+    const extKeysBufs = extKeys.map((s) => Buffer.from(String(s), 'utf8'))
+
+    const ix = await create(tableSeedBuf, nameBuf, colBufs, idColBuf, extKeysBufs)
         .accounts({
             root,
             signer,
             table,
-            instructionTable,
-            systemProgram: SystemProgram.programId,
+            instruction_table: instTable,
+            system_program: SystemProgram.programId,
         })
-        .instruction();
+        .instruction()
+
+
     const tx = new Transaction({ feePayer: signer });
     tx.add(ix);
     return tx;
@@ -115,9 +130,10 @@ export async function createExtTable(
     idCol?: string,
     extKeys: string[] = []
 ) {
-    const tableSeed = enc.encode(tableName);
-    const table = pdaTable(root, tableSeed);
-    const instructionTable = pdaInstructionTable(root, tableSeed);
+    const tableSeedBytes = deriveSeedBytes(tableName);
+    const table = pdaTable(root, tableSeedBytes);
+    const instructionTable = pdaInstructionTable(root, tableSeedBytes);
+    const tableSeedBuf = Buffer.from(tableSeedBytes);
     const tableNameBuf = Buffer.from(tableName, "utf8");
     const columnBufs = columnNames.map((s) => Buffer.from(s, "utf8"));
 
@@ -140,12 +156,13 @@ export async function createExtTable(
         );
     }
 
-    const ix = await createExt(tableNameBuf, columnBufs, idColBuf, extBufs)
+    const ix = await createExt(tableSeedBuf, tableNameBuf, columnBufs, idColBuf, extBufs)
         .accounts({
             signer,
+            root,
             table,
-            instructionTable,
-            systemProgram: SystemProgram.programId,
+            instruction_table: instructionTable,
+            system_program: SystemProgram.programId,
         })
         .instruction();
 

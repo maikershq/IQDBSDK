@@ -1,17 +1,21 @@
 import * as anchor from "@coral-xyz/anchor";
 import { BorshAccountsCoder, BorshInstructionCoder } from "@coral-xyz/anchor";
 import { Connection, PublicKey, ConfirmedSignatureInfo } from "@solana/web3.js";
+import { Buffer } from "buffer";
 
 import { configs, constants } from "../../configs";
 import { pdaRoot, pdaTable, pdaInstructionTable } from "../../provider/pda.provider";
 
 // utils
 import { loadIdlFromFile } from "../../utils/idl";
-import { toStr } from "../../utils/bytes";
+import { toStr, toU8 } from "../../utils/bytes";
 import { makeAccountsCoder, makeIxCoder } from "../../utils/coders";
 import { fetchAndDecode } from "../../utils/accounts";
 import { Row, tryParseJsonLoose, pushRow } from "../../utils/json";
 import { getSignaturesFor, decodeAllIxsFromTx } from "../../utils/solana-tx";
+import { deriveSeedBytes, deriveSeedHex } from "../../utils/seed";
+
+const toHex = (value: any) => Buffer.from(toU8(value)).toString("hex");
 
 /* ---------------------- root / table reading ---------------------- */
 async function readRootAndTables(
@@ -21,8 +25,11 @@ async function readRootAndTables(
 ) {
     const rootPda = pdaRoot(user);
     const root = await fetchAndDecode<any>(connection, coder, rootPda, "Root");
-    const tableNames: string[] = root ? (root.table_names ?? []).map((v: any) => toStr(v)) : [];
-    return { tableNames };
+    const rawSeeds = root ? (root.table_seeds ?? root.tableSeeds ?? root.table_names ?? []) : [];
+    const rawGlobalSeeds = root ? (root.global_table_seeds ?? root.globalTableSeeds ?? root.global_table_names ?? []) : [];
+    const tableSeeds: string[] = rawSeeds.map((v: any) => toHex(v));
+    const globalTableSeeds: string[] = rawGlobalSeeds.map((v: any) => toHex(v));
+    return { tableSeeds, globalTableSeeds };
 }
 
 /* ---------------------- txref scan & instruction decode ---------------------- */
@@ -45,12 +52,12 @@ async function collectRowsFromTxRef(
         for (const d of decoded) {
             try {
                 if (d.name === "write_data") {
-                    const tableName = toStr(d.data.table_name ?? d.data.table_name ?? d.data[0]);
-                    const payloadStr = toStr(d.data.row_json_tx ?? d.data.row_json_tx ?? d.data[1]);
+                    const tableName = toStr(d.data.table_name ?? d.data[1]);
+                    const payloadStr = toStr(d.data.row_json_tx ?? d.data.rowJsonTx ?? d.data[2]);
                     const row = tryParseJsonLoose(payloadStr);
                     pushRow(byTable, tableName, row);
                 } else if (d.name === "database_instruction") {
-                    const tableName = toStr(d.data.table_name ?? d.data.table_name ?? d.data[0]);
+                    const tableName = toStr(d.data.table_name ?? d.data[1]);
                     const contentStr = toStr(d.data.contentJsonTx ?? d.data.content_json_tx ?? d.data[3]);
                     const row = tryParseJsonLoose(contentStr);
                     pushRow(byTable, tableName, row);
@@ -96,14 +103,19 @@ export async function searchTableByName({
     userPubkey,
     programIdStr,
     tableName,
+    tableSeed,
     maxTx = 100
 }: {
     idlPath: string;
     userPubkey: string;
     programIdStr?: string;
-    tableName: string;
+    tableName?: string;
+    tableSeed?: string;
     maxTx?: number;
 }) {
+    if (!tableName && !tableSeed) {
+        throw new Error("Either tableName or tableSeed must be provided");
+    }
     const idl = loadIdlFromFile(idlPath);
     const accCoder = makeAccountsCoder(idl);
     const ixCoder = makeIxCoder(idl);
@@ -112,40 +124,41 @@ export async function searchTableByName({
     const user = new PublicKey(userPubkey);
     const programId = new PublicKey(programIdStr || (constants?.iqDataBaseContractId ?? configs.programId));
 
-    // derive PDAs directly from root and table name
-    const rootPda = pdaRoot(user);
-    const seed = new TextEncoder().encode(tableName);
-    const tablePda = pdaTable(rootPda, seed);
-    const instPda = pdaInstructionTable(rootPda, seed);
+    const seedHex = tableSeed ? deriveSeedHex(tableSeed) : deriveSeedHex(tableName!);
+    const seedBytes = deriveSeedBytes(seedHex);
 
-    // ensure table account exists; if not, throw
+    const rootPda = pdaRoot(user);
+    const tablePda = pdaTable(rootPda, seedBytes);
+    const instPda = pdaInstructionTable(rootPda, seedBytes);
+
     const tableInfo = await connection.getAccountInfo(tablePda);
     if (!tableInfo) {
-        throw new Error(`Table PDA not found for name '${tableName}': ${tablePda.toBase58()}`);
+        throw new Error(`Table PDA not found for seed '${seedHex}': ${tablePda.toBase58()}`);
     }
     const instTableInfo = await connection.getAccountInfo(instPda);
     if (!instTableInfo) {
-        throw new Error(`Table PDA not found for name '${tableName + 'instruction'}': ${instPda.toBase58()}`);
+        throw new Error(`Instruction table PDA not found for seed '${seedHex}': ${instPda.toBase58()}`);
     }
 
-    // read columns + id_col + ext_keys from table account (best-effort)
     let columns: string[] = [];
     let idCol: string | undefined;
     let extKeys: string[] = [];
+    let resolvedName = tableName ?? seedHex;
     try {
         const decoded = await fetchAndDecode<any>(connection, accCoder, tablePda, "Table");
         columns = decoded ? (decoded.column_names ?? []).map((v: any) => toStr(v)) : [];
         idCol = decoded?.id_col ? toStr(decoded.id_col) : undefined;
         extKeys = Array.isArray(decoded?.ext_keys) ? decoded.ext_keys.map((v: any) => toStr(v)) : [];
+        if (decoded?.name) {
+            const decodedName = toStr(decoded.name);
+            if (decodedName) resolvedName = decodedName;
+        }
     } catch {
         columns = [];
         idCol = undefined;
         extKeys = [];
     }
 
-    // process targets from instruction pda separately
-
-    //const targets: PublicKey[] = [tablePda, ...(instPda ? [instPda] : [])];
     const targets: PublicKey[] = [tablePda];
     const instruTargets: PublicKey[] = [...(instPda ? [instPda] : [])];
     const programIdB58 = programId.toBase58();
@@ -167,7 +180,7 @@ export async function searchTableByName({
     const sigs = Array.from(sigMap.values()).sort((a, b) => (b.blockTime || 0) - (a.blockTime || 0)).slice(0, maxTx);
 
     const rows: Row[] = [];
-    
+
     for (const s of sigs) {
         const tx = await connection.getTransaction(s.signature, { maxSupportedTransactionVersion: 0 });
         if (!tx) continue;
@@ -175,9 +188,11 @@ export async function searchTableByName({
         for (const d of decoded) {
             try {
                 if (d.name === "write_data") {
-                    const nameInIx = toStr(d.data.table_name ?? d.data[0]);
-                    if (nameInIx !== tableName) continue;
-                    const payloadStr = toStr(d.data.row_json_tx ?? d.data[1]);
+                    const seedInIx = toHex(d.data.table_seed ?? d.data[0]);
+                    if (seedInIx !== seedHex) continue;
+                    const nameInIx = toStr(d.data.table_name ?? d.data[1]);
+                    if (nameInIx) resolvedName = nameInIx;
+                    const payloadStr = toStr(d.data.row_json_tx ?? d.data.rowJsonTx ?? d.data[2]);
 
                     const sigContentObj: sigContent = {
                         signature: s.signature,
@@ -187,8 +202,10 @@ export async function searchTableByName({
 
                     rows.push(tryParseJsonLoose(payloadStr));
                 } else if (d.name === "database_instruction") {
-                    const nameInIx = toStr(d.data.table_name ?? d.data[0]);
-                    if (nameInIx !== tableName) continue;
+                    const seedInIx = toHex(d.data.table_seed ?? d.data[0]);
+                    if (seedInIx !== seedHex) continue;
+                    const nameInIx = toStr(d.data.table_name ?? d.data[1]);
+                    if (nameInIx) resolvedName = nameInIx;
                     const contentStr = toStr(d.data.contentJsonTx ?? d.data.content_json_tx ?? d.data[3]);
                     rows.push(tryParseJsonLoose(contentStr));
                 }
@@ -198,7 +215,6 @@ export async function searchTableByName({
         }
     }
 
-
     // handle instruction table rows
     interface instructionRow {
         signature: string;
@@ -206,7 +222,6 @@ export async function searchTableByName({
     }
     const targetContent: instructionRow[] = [];
 
-    
     const instruSignatureLists = await Promise.all(instruTargets.map(addr => getSignaturesFor(addr, connection, maxTx)));
     const instruSigMap = new Map<string, ConfirmedSignatureInfo>();
     for (const list of instruSignatureLists) {
@@ -217,20 +232,20 @@ export async function searchTableByName({
     const instruSigs = Array.from(instruSigMap.values()).sort((a, b) => (b.blockTime || 0) - (a.blockTime || 0)).slice(0, maxTx);
 
     const instruRows: Row[] = [];
-    
-    for (const s of instruSigs) {
 
+    for (const s of instruSigs) {
         const tx = await connection.getTransaction(s.signature, { maxSupportedTransactionVersion: 0 });
         if (!tx) continue;
         const decoded = decodeAllIxsFromTx(tx as any, programIdB58, ixCoder);
         for (const d of decoded) {
-
             try {
                 if (d.name === "database_instruction") {
-                    const nameInIx = toStr(d.data.table_name ?? d.data[0]);
-                    if (nameInIx !== tableName) continue;
+                    const seedInIx = toHex(d.data.table_seed ?? d.data[0]);
+                    if (seedInIx !== seedHex) continue;
+                    const nameInIx = toStr(d.data.table_name ?? d.data[1]);
+                    if (nameInIx) resolvedName = nameInIx;
                     const contentStr = toStr(d.data.contentJsonTx ?? d.data.content_json_tx ?? d.data[3]);
-                    const targetInIx = toStr(d.data.target_tx ?? d.data[1]);
+                    const targetInIx = toStr(d.data.target_tx ?? d.data[2]);
                     const targetsRowsObj: instructionRow = {
                         signature: targetInIx,
                         content: tryParseJsonLoose(contentStr)
@@ -244,9 +259,9 @@ export async function searchTableByName({
         }
     }
 
-
     return {
-        tableName,
+        tableName: resolvedName,
+        tableSeed: seedHex,
         columns,
         idCol,
         extKeys,
@@ -268,43 +283,52 @@ export async function getTableColumns({
     userPubkey,
     programIdStr,
     tableName,
+    tableSeed,
     maxTx = 100
 }: {
     idlPath: string;
     userPubkey: string;
     programIdStr?: string;
-    tableName: string;
+    tableName?: string;
+    tableSeed?: string;
     maxTx?: number;
 }) {
+    if (!tableName && !tableSeed) {
+        throw new Error("Either tableName or tableSeed must be provided");
+    }
     const idl = loadIdlFromFile(idlPath);
     const accCoder = makeAccountsCoder(idl);
     const connection = new Connection(configs.network, "confirmed");
 
     const user = new PublicKey(userPubkey);
 
-    // derive PDAs directly from root and table name
-    const rootPda = pdaRoot(user);
-    const seed = new TextEncoder().encode(tableName);
-    const tablePda = pdaTable(rootPda, seed);
-    const instPda = pdaInstructionTable(rootPda, seed);
+    const seedHex = tableSeed ? deriveSeedHex(tableSeed) : deriveSeedHex(tableName!);
+    const seedBytes = deriveSeedBytes(seedHex);
 
-    // ensure table account exists; if not, throw
+    const rootPda = pdaRoot(user);
+    const tablePda = pdaTable(rootPda, seedBytes);
+
     const tableInfo = await connection.getAccountInfo(tablePda);
     if (!tableInfo) {
-        throw new Error(`Table PDA not found for name '${tableName}': ${tablePda.toBase58()}`);
+        throw new Error(`Table PDA not found for seed '${seedHex}': ${tablePda.toBase58()}`);
     }
 
-    // read columns from table account (best-effort)
     let columns: string[] = [];
+    let resolvedName = tableName ?? seedHex;
     try {
         const decoded = await fetchAndDecode<any>(connection, accCoder, tablePda, "Table");
         columns = decoded ? (decoded.column_names ?? []).map((v: any) => toStr(v)) : [];
+        if (decoded?.name) {
+            const decodedName = toStr(decoded.name);
+            if (decodedName) resolvedName = decodedName;
+        }
     } catch {
         columns = [];
     }
 
     return {
-        tableName,
+        tableName: resolvedName,
+        tableSeed: seedHex,
         columns,
         tablePda
     };
@@ -332,16 +356,16 @@ export async function readTxRefPretty({
     const user = new PublicKey(userPubkey);
     const programId = new PublicKey(programIdStr || (constants?.iqDataBaseContractId ?? configs.programId));
 
-    const { tableNames } = await readRootAndTables(connection, accCoder, user);
+    const { tableSeeds } = await readRootAndTables(connection, accCoder, user);
 
     // 1) 기본 테이블들 조회
     const baseResults = await Promise.all(
-        tableNames.map(async (name) => {
+        tableSeeds.map(async (seedHex) => {
             try {
-                const r = await searchTableByName({ idlPath, userPubkey, programIdStr, tableName: name, maxTx });
-                return { name, rows: r.rows, columns: r.columns, idCol: r.idCol, extKeys: r.extKeys, tablePda: r.tablePda, instPda: r.instPda };
+                const r = await searchTableByName({ idlPath, userPubkey, programIdStr, tableSeed: seedHex, maxTx });
+                return { seedHex, name: r.tableName, rows: r.rows, columns: r.columns, idCol: r.idCol, extKeys: r.extKeys, tablePda: r.tablePda, instPda: r.instPda };
             } catch {
-                return { name, rows: [] as Row[], columns: [] as string[], idCol: undefined, extKeys: [] as string[], tablePda: null as any, instPda: null as any };
+                return { seedHex, name: seedHex, rows: [] as Row[], columns: [] as string[], idCol: undefined, extKeys: [] as string[], tablePda: null as any, instPda: null as any };
             }
         })
     );
@@ -366,15 +390,16 @@ export async function readTxRefPretty({
         extTableNames.map(async (name) => {
             try {
                 const r = await searchTableByName({ idlPath, userPubkey, programIdStr, tableName: name, maxTx });
-                return { name, rows: r.rows, columns: r.columns, idCol: r.idCol, extKeys: r.extKeys, tablePda: r.tablePda, instPda: r.instPda };
+                return { seedHex: r.tableSeed, name: r.tableName, rows: r.rows, columns: r.columns, idCol: r.idCol, extKeys: r.extKeys, tablePda: r.tablePda, instPda: r.instPda };
             } catch {
-                return { name, rows: [] as Row[], columns: [] as string[], idCol: undefined, extKeys: [] as string[], tablePda: null as any, instPda: null as any };
+                const fallbackSeed = deriveSeedHex(name);
+                return { seedHex: fallbackSeed, name, rows: [] as Row[], columns: [] as string[], idCol: undefined, extKeys: [] as string[], tablePda: null as any, instPda: null as any };
             }
         })
     );
 
     // 4) 결과 합치기 + 출력
-    const allNames = [...tableNames, ...extTableNames];
+    const allNames = [...baseResults.map((r) => r.name), ...extTableNames];
     const allResults = [...baseResults, ...extResults];
 
     const rowsByTable: Record<string, Row[]> = {};
@@ -388,25 +413,3 @@ export async function readTxRefPretty({
     console.log("✅ Done.");
 }
 
-// /* ---------------------- CLI ---------------------- */
-// async function main() {
-//     const provider = anchor.AnchorProvider.local();
-//     const wallet = provider.wallet;
-//     const userPubkey = wallet.publicKey.toBase58();
-//     console.log("///////////////////////////IQDATABASE///////////////////////////");
-//     console.log("user: ", userPubkey);
-//
-//     await readTxRefPretty({
-//         idlPath: "target/idl/idl.json",
-//         userPubkey,
-//         maxTx: 100,
-//         perTableLimit: 20
-//     });
-// }
-//
-// if (require.main === module) {
-//     main().catch((e) => {
-//         console.error(e);
-//         process.exit(1);
-//     });
-// }

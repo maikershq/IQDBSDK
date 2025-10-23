@@ -1,4 +1,3 @@
-
 import { Connection, PublicKey, ConfirmedSignatureInfo } from "@solana/web3.js";
 
 import { configs, constants } from "../../configs";
@@ -6,25 +5,34 @@ import { pdaRoot, pdaTable, pdaInstructionTable } from "../../provider/pda.provi
 
 // utils
 import { loadIdlFromFile } from "../../utils/idl";
-import { toStr } from "../../utils/bytes";
+import { toStr, toU8 } from "../../utils/bytes";
 import { makeAccountsCoder, makeIxCoder } from "../../utils/coders";
 import { fetchAndDecode } from "../../utils/accounts";
 import { Row, tryParseJsonLoose } from "../../utils/json";
 import { getSignaturesFor, decodeAllIxsFromTx } from "../../utils/solana-tx";
+import { deriveSeedBytes, deriveSeedHex } from "../../utils/seed";
+import { Buffer } from "buffer";
+
+const toHex = (value: any) => Buffer.from(toU8(value)).toString("hex");
 
 export async function searchTableByName({
     idlPath,
     userPubkey,
     programIdStr,
     tableName,
+    tableSeed,
     maxTx = 100
 }: {
     idlPath: string;
     userPubkey: string;
     programIdStr?: string;
-    tableName: string;
+    tableName?: string;
+    tableSeed?: string;
     maxTx?: number;
 }) {
+    if (!tableName && !tableSeed) {
+        throw new Error("Either tableName or tableSeed must be provided");
+    }
     const idl = loadIdlFromFile(idlPath);
     const accCoder = makeAccountsCoder(idl);
     const ixCoder = makeIxCoder(idl);
@@ -33,23 +41,27 @@ export async function searchTableByName({
     const user = new PublicKey(userPubkey);
     const programId = new PublicKey(programIdStr || (constants?.iqDataBaseContractId ?? configs.programId));
 
-    // derive PDAs directly from root and table name
-    const rootPda = pdaRoot(user);
-    const seed = new TextEncoder().encode(tableName);
-    const tablePda = pdaTable(rootPda, seed);
-    const instPda = pdaInstructionTable(rootPda, seed);
+    const seedHex = tableSeed ? deriveSeedHex(tableSeed) : deriveSeedHex(tableName!);
+    const seedBytes = deriveSeedBytes(seedHex);
 
-    // ensure table account exists; if not, throw
+    const rootPda = pdaRoot(user);
+    const tablePda = pdaTable(rootPda, seedBytes);
+    const instPda = pdaInstructionTable(rootPda, seedBytes);
+
     const tableInfo = await connection.getAccountInfo(tablePda);
     if (!tableInfo) {
-        throw new Error(`Table PDA not found for name '${tableName}': ${tablePda.toBase58()}`);
+        throw new Error(`Table PDA not found for seed '${seedHex}': ${tablePda.toBase58()}`);
     }
 
-    // read columns from table account (best-effort)
     let columns: string[] = [];
+    let resolvedName = tableName ?? seedHex;
     try {
         const decoded = await fetchAndDecode<any>(connection, accCoder, tablePda, "Table");
         columns = decoded ? (decoded.column_names ?? []).map((v: any) => toStr(v)) : [];
+        if (decoded?.name) {
+            const decodedName = toStr(decoded.name);
+            if (decodedName) resolvedName = decodedName;
+        }
     } catch {
         columns = [];
     }
@@ -76,13 +88,17 @@ export async function searchTableByName({
         for (const d of decoded) {
             try {
                 if (d.name === "write_data") {
-                    const nameInIx = toStr(d.data.table_name ?? d.data[0]);
-                    if (nameInIx !== tableName) continue;
-                    const payloadStr = toStr(d.data.row_json_tx ?? d.data[1]);
+                    const seedInIx = toHex(d.data.table_seed ?? d.data[0]);
+                    if (seedInIx !== seedHex) continue;
+                    const nameInIx = toStr(d.data.table_name ?? d.data[1]);
+                    if (nameInIx) resolvedName = nameInIx;
+                    const payloadStr = toStr(d.data.row_json_tx ?? d.data.rowJsonTx ?? d.data[2]);
                     rows.push(tryParseJsonLoose(payloadStr));
                 } else if (d.name === "database_instruction") {
-                    const nameInIx = toStr(d.data.table_name ?? d.data[0]);
-                    if (nameInIx !== tableName) continue;
+                    const seedInIx = toHex(d.data.table_seed ?? d.data[0]);
+                    if (seedInIx !== seedHex) continue;
+                    const nameInIx = toStr(d.data.table_name ?? d.data[1]);
+                    if (nameInIx) resolvedName = nameInIx;
                     const contentStr = toStr(d.data.contentJsonTx ?? d.data.content_json_tx ?? d.data[3]);
                     instructionRows.push(tryParseJsonLoose(contentStr));
                 }
@@ -93,7 +109,8 @@ export async function searchTableByName({
     }
 
     return {
-        tableName,
+        tableName: resolvedName,
+        tableSeed: seedHex,
         columns,
         tablePda,
         instPda,
@@ -108,72 +125,54 @@ export async function getTableColumns({
     userPubkey,
     programIdStr,
     tableName,
+    tableSeed,
     maxTx = 100
 }: {
     idlPath: string;
     userPubkey: string;
     programIdStr?: string;
-    tableName: string;
+    tableName?: string;
+    tableSeed?: string;
     maxTx?: number;
 }) {
+    if (!tableName && !tableSeed) {
+        throw new Error("Either tableName or tableSeed must be provided");
+    }
     const idl = loadIdlFromFile(idlPath);
     const accCoder = makeAccountsCoder(idl);
     const connection = new Connection(configs.network, "confirmed");
 
     const user = new PublicKey(userPubkey);
 
-    // derive PDAs directly from root and table name
-    const rootPda = pdaRoot(user);
-    const seed = new TextEncoder().encode(tableName);
-    const tablePda = pdaTable(rootPda, seed);
-    const instPda = pdaInstructionTable(rootPda, seed);
+    const seedHex = tableSeed ? deriveSeedHex(tableSeed) : deriveSeedHex(tableName!);
+    const seedBytes = deriveSeedBytes(seedHex);
 
-    // ensure table account exists; if not, throw
+    const rootPda = pdaRoot(user);
+    const tablePda = pdaTable(rootPda, seedBytes);
+
     const tableInfo = await connection.getAccountInfo(tablePda);
     if (!tableInfo) {
-        throw new Error(`Table PDA not found for name '${tableName}': ${tablePda.toBase58()}`);
+        throw new Error(`Table PDA not found for seed '${seedHex}': ${tablePda.toBase58()}`);
     }
 
-    // read columns from table account (best-effort)
     let columns: string[] = [];
+    let resolvedName = tableName ?? seedHex;
     try {
         const decoded = await fetchAndDecode<any>(connection, accCoder, tablePda, "Table");
         columns = decoded ? (decoded.column_names ?? []).map((v: any) => toStr(v)) : [];
+        if (decoded?.name) {
+            const decodedName = toStr(decoded.name);
+            if (decodedName) resolvedName = decodedName;
+        }
     } catch {
         columns = [];
     }
 
     return {
-        tableName,
+        tableName: resolvedName,
+        tableSeed: seedHex,
         columns,
         tablePda
     };
 }
 
-// async function main() {
-//     const provider = anchor.AnchorProvider.local();
-//     const wallet = provider.wallet;
-//     const userPubkey = wallet.publicKey.toBase58();
-//     console.log("///////////////////////////IQDATABASE///////////////////////////");
-//     console.log("user: ", userPubkey);
-//
-//     const search = await searchTableByName({
-//         idlPath: "./target/idl/idl.json",
-//         userPubkey,
-//         tableName: "spacebun_table",
-//         maxTx: 100
-//     });
-//     console.log(`Table: ${search.tableName}`);
-//     console.log(`PDA: ${search.tablePda.toBase58()}`);
-//     console.log(`Columns: ${search.columns.join(", ")}`);
-//     console.log(`Rows: ${search.rows.map(row => JSON.stringify(row)).join("\n")}`);
-//     console.log(`Instruction PDA: ${search.instPda?.toBase58()}`);
-//     console.log(`Instruction Rows: ${search.instructionRows.map(row => JSON.stringify(row)).join("\n")}`);
-// }
-//
-// if (require.main === module) {
-//     main().catch((e) => {
-//         console.error(e);
-//         process.exit(1);
-//     });
-// }
