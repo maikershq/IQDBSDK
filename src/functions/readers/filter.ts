@@ -14,7 +14,7 @@ export async function instructionFilter(tableName?: string): Promise<any> {
 
     try {
         const table = await searchTableByName({
-        idlPath: "../../../target/idl/idl.json",
+        idlPath: "./target/idl/idl.json",
         userPubkey: userPubkey,
         tableName: tableName || "default_table",
         maxTx: 50,
