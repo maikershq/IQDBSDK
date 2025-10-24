@@ -20,7 +20,7 @@ export function getProvider(): AnchorProvider {
     return provider;
 }
 export function  getProgram(): Program {
-    const idl: Idl = loadIdlFromFile("../../target/idl/idl.json");
+    const idl: Idl = loadIdlFromFile("./target/idl/idl.json");
     const programId = new PublicKey(configs.programId) as any;
     return new Program(idl, programId);
 }

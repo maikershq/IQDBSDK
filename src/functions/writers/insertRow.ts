@@ -22,7 +22,7 @@ export async function buildWriteRowTx(
 
     // 1) 테이블 컬럼 메타 로드
     const meta = await getTableColumns({
-        idlPath: "../../../target/idl/idl.json",
+        idlPath: "./target/idl/idl.json",
         userPubkey: signer.toBase58(),
         tableName,
     });
@@ -82,7 +82,7 @@ export async function buildPushDbInstructionTx(
 ) {
 
     const columns = await getTableColumns({
-        idlPath: "../../../target/idl/idl.json",
+        idlPath: "./target/idl/idl.json",
         userPubkey: signer.toBase58(),
         tableName: tableName,
     }); 
