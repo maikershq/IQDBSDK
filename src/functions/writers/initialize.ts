@@ -1,5 +1,3 @@
-
-
 import {pdaInstructionTable, pdaRoot, pdaTable, pdaTargetTxRef, pdaTxRef} from "../../provider/pda.provider";
 import {getProgram, getProvider} from "../../utils/anchorItems";
 import {
@@ -13,6 +11,7 @@ import {toStr, toU8} from "../../utils/bytes";
 import {buildUpdateTableTx} from "./table";
 import {sendTx} from "../../utils/solana-tx";
 import {UpdateColumnsResult} from "../types/types";
+
 const enc = new TextEncoder();
 
 
@@ -20,7 +19,7 @@ const enc = new TextEncoder();
  * initializeRootWeb
  * - Initialize root/txRef PDAs for the wallet owner
  */
-export async function initializeRoot( signer: PublicKey) {
+export async function initializeRoot(signer: PublicKey) {
     const rootPda = pdaRoot(signer);
     const txRefPda = pdaTxRef(signer);
     const targetTxRefPda = pdaTargetTxRef(signer);
@@ -43,14 +42,14 @@ export async function initializeRoot( signer: PublicKey) {
         })
         .instruction()
 
-    const tx = new Transaction({ feePayer: signer });
+    const tx = new Transaction({feePayer: signer});
     tx.add(ix);
     return tx;
 }
 
 export async function updateTable(tableName: string, columnNames: string[], idCol?: string, extKeys: string[] = []): Promise<UpdateColumnsResult> {
     const provider = getProvider();
-    const { connection } = provider;
+    const {connection} = provider;
     const signer = provider.wallet;
     const keypair = (signer as any).payer;
     const signerPk = signer.publicKey;
@@ -61,61 +60,61 @@ export async function updateTable(tableName: string, columnNames: string[], idCo
 
     const tableInfo = await connection.getAccountInfo(tablePda);
     if (!tableInfo) {
-    const program = getProgram();
-    try {
-        const rootAcc: any = (program.account as any).root?.fetchNullable
-            ? // @ts-ignore
-            await (program.account as any).root.fetchNullable(rootPda)
-            : await (program.account as any).root.fetch(rootPda);
+        const program = getProgram();
+        try {
+            const rootAcc: any = (program.account as any).root?.fetchNullable
+                ? // @ts-ignore
+                await (program.account as any).root.fetchNullable(rootPda)
+                : await (program.account as any).root.fetch(rootPda);
 
-        const rawSeeds: any[] = Array.isArray(rootAcc?.table_seeds)
-            ? rootAcc.table_seeds
-            : Array.isArray(rootAcc?.tableSeeds)
-                ? rootAcc.tableSeeds
-                : [];
-
-        let existingNames: string[] = [];
-        if (rawSeeds.length > 0) {
-            existingNames = await Promise.all(
-                rawSeeds.map(async (seed: any) => {
-                    const seedBytes = toU8(seed);
-                    const seedHex = Buffer.from(seedBytes).toString("hex");
-                    try {
-                        const tablePk = pdaTable(rootPda, seedBytes);
-                        const tableAcc: any = await (program.account as any)?.table?.fetch?.(tablePk);
-                        const decodedName = tableAcc?.name ? toStr(tableAcc.name) : undefined;
-                        return decodedName || seedHex;
-                    } catch {
-                        return seedHex;
-                    }
-                })
-            );
-        } else {
-            existingNames = Array.isArray(rootAcc?.table_names)
-                ? rootAcc.table_names.map((v: any) => toStr(v))
-                : Array.isArray(rootAcc?.tableNames)
-                    ? rootAcc.tableNames.map((v: any) => toStr(v))
+            const rawSeeds: any[] = Array.isArray(rootAcc?.table_seeds)
+                ? rootAcc.table_seeds
+                : Array.isArray(rootAcc?.tableSeeds)
+                    ? rootAcc.tableSeeds
                     : [];
+
+            let existingNames: string[] = [];
+            if (rawSeeds.length > 0) {
+                existingNames = await Promise.all(
+                    rawSeeds.map(async (seed: any) => {
+                        const seedBytes = toU8(seed);
+                        const seedHex = Buffer.from(seedBytes).toString("hex");
+                        try {
+                            const tablePk = pdaTable(rootPda, seedBytes);
+                            const tableAcc: any = await (program.account as any)?.table?.fetch?.(tablePk);
+                            const decodedName = tableAcc?.name ? toStr(tableAcc.name) : undefined;
+                            return decodedName || seedHex;
+                        } catch {
+                            return seedHex;
+                        }
+                    })
+                );
+            } else {
+                existingNames = Array.isArray(rootAcc?.table_names)
+                    ? rootAcc.table_names.map((v: any) => toStr(v))
+                    : Array.isArray(rootAcc?.tableNames)
+                        ? rootAcc.tableNames.map((v: any) => toStr(v))
+                        : [];
+            }
+
+            throw new Error(
+                `Table '${tableName}' does not exist. Existing tables in root: [${existingNames.join(", ")}]`
+            );
+        } catch (e: any) {
+            throw new Error(
+                `Table '${tableName}' does not exist and root account could not be decoded.`
+            );
         }
-
-        throw new Error(
-            `Table '${tableName}' does not exist. Existing tables in root: [${existingNames.join(", ")}]`
-        );
-    } catch (e: any) {
-        throw new Error(
-            `Table '${tableName}' does not exist and root account could not be decoded.`
-        );
     }
-}
 
 
-const resolvedIdCol = (idCol ?? columnNames[0] ?? "").trim();
-if (!resolvedIdCol) {
-    throw new Error("id_col is required when updating: provide explicitly or include at least one column to default to the first column.");
-}
+    const resolvedIdCol = (idCol ?? columnNames[0] ?? "").trim();
+    if (!resolvedIdCol) {
+        throw new Error("id_col is required when updating: provide explicitly or include at least one column to default to the first column.");
+    }
 
-const updTx = await buildUpdateTableTx(signerPk, rootPda, tableName, columnNames, resolvedIdCol, extKeys ?? []);
-const signature = await sendTx(connection, updTx, keypair);
+    const updTx = await buildUpdateTableTx(signerPk, rootPda, tableName, columnNames, resolvedIdCol, extKeys ?? []);
+    const signature = await sendTx(connection, updTx, keypair);
 
-return { signature, root: rootPda, table: tablePda };
+    return {signature, root: rootPda, table: tablePda};
 }
