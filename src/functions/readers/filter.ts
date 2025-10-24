@@ -3,7 +3,7 @@ import { PublicKey } from "@solana/web3.js";
 import { getProvider } from "../../utils/anchorItems";
 import { readTxRefPretty, searchTableByName, getTableColumns } from "./reader";
 
-
+///Check: I think ai apply this on the "readRowsByTable" on reader function
 export async function instructionFilter(tableName?: string): Promise<any> {
       const provider = getProvider();
       const { connection } = provider as any;
@@ -14,7 +14,7 @@ export async function instructionFilter(tableName?: string): Promise<any> {
 
     try {
         const table = await searchTableByName({
-        idlPath: "./target/idl/idl.json",
+        idlPath: "../../../target/idl/idl.json",
         userPubkey: userPubkey,
         tableName: tableName || "default_table",
         maxTx: 50,
@@ -36,7 +36,7 @@ export async function instructionFilter(tableName?: string): Promise<any> {
             return row;
         });
         console.log(" filteredRows: ", filteredRows);
-
+return filteredRows;
     } catch (e: any) {
         console.error("  ! searchTableByName failed:", e?.message ?? e);
     }

@@ -18,7 +18,7 @@ import { deriveSeedBytes, deriveSeedHex } from "../../utils/seed";
 const toHex = (value: any) => Buffer.from(toU8(value)).toString("hex");
 
 /* ---------------------- root / table reading ---------------------- */
-async function readRootAndTables(
+export async function readRootAndTables(
     connection: Connection,
     coder: BorshAccountsCoder,
     user: PublicKey
@@ -33,7 +33,7 @@ async function readRootAndTables(
 }
 
 /* ---------------------- txref scan & instruction decode ---------------------- */
-async function collectRowsFromTxRef(
+export async function collectRowsFromTxRef(
     connection: Connection,
     programId: PublicKey,
     ixCoder: BorshInstructionCoder,
@@ -408,7 +408,7 @@ export async function readRowsByTable({
         return out;
     };
 
-    // 헬퍼: database_instruction의 content 파싱
+
     const parseInstructionContent = (raw: string): Row => {
         const input = raw ?? "";
         const trimmed = input.trim();
@@ -517,6 +517,7 @@ export async function readRowsByTable({
     return perTableLimit ? out.slice(0, perTableLimit) : out;
 }
 
+// maybe this thing should change as return string, or else it should go to terminal code
 /* ---------------------- main read entry ---------------------- */
 export async function readTxRefPretty({
     idlPath,

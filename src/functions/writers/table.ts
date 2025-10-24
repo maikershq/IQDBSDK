@@ -11,7 +11,7 @@ import { getProgram } from "../../utils/anchorItems";
 import { deriveSeedBytes } from "../../utils/seed";
 
 
-export async function updateDBTable(
+export async function buildUpdateTableTx(
   signer: PublicKey,
   root: PublicKey,
   tableName: string,
@@ -68,7 +68,7 @@ export async function updateDBTable(
   return tx;
 }
 
-export async function createTable(
+export async function buildCreateTableTx(
     signer: PublicKey,
     tableName: string,
     columnNames: string[],
@@ -122,7 +122,7 @@ export async function createTable(
     return tx;
 }
 
-export async function createExtTable(
+export async function buildCreateExtTableTx(
     signer: PublicKey,
     root: PublicKey,
     tableName: string,
@@ -170,30 +170,3 @@ export async function createExtTable(
     tx.add(ix);
     return tx;
 }
-// export async function main() {
-//   // example of the use
-//   const provider = getProvider();
-//   const { connection } = provider;
-//   const signer = provider.wallet;
-//   const keypair = (signer as any).payer;
-//
-//   const _pdaRoot = pdaRoot(signer.publicKey)
-//
-//   console.log("update_table...");
-//   const updateTx = await updateDBTable(
-//       signer.publicKey,
-//       _pdaRoot,
-//       "spacebun_table",
-//       ["name", "model", "serial_number", "status"] // 예시: 새 컬럼 'status' 추가
-//   );
-//   const updateSig = await txSend(connection, updateTx, keypair);
-//   console.log("tx:", updateSig);
-//   console.log("✅ Done.");
-// }
-//
-// if (require.main === module) {
-//     main().catch((e) => {
-//         console.error(e);
-//         process.exit(1);
-//     });
-// }

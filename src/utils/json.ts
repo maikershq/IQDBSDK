@@ -28,3 +28,25 @@ export function pushRow(byTable: Record<string, Row[]>, tableName: string, row: 
     if (!byTable[tableName]) byTable[tableName] = [];
     byTable[tableName].push(row);
 }
+export function buildInstructionPayload(beforeStr: string, afterStr: string): string {
+    const trimmed = (afterStr ?? "").trim();
+    if (trimmed.length === 0) {
+        // delete
+        return ""; // reader's parseInstructionContent process this with  __delete
+    }
+    const before = tryParseJsonLoose(beforeStr || "{}");
+    const after = tryParseJsonLoose(afterStr || "{}");
+    const payload: Record<string, any> = {};
+    const keys = new Set<string>([...Object.keys(before || {}), ...Object.keys(after || {})]);
+    for (const k of keys) {
+        const bv = (before as any)?.[k];
+        const av = (after as any)?.[k];
+        if (JSON.stringify(bv) !== JSON.stringify(av)) {
+            payload[k] = av;
+        }
+    }
+    return JSON.stringify(payload);
+}
+export function pretty(obj: any) {
+    return JSON.stringify(obj, null, 2);
+}

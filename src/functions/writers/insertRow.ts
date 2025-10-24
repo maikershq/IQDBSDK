@@ -9,7 +9,7 @@ import { deriveSeedBytes } from "../../utils/seed";
 import { tryParseJsonLoose } from "../../utils/json";
 
 
-export async function writeRow(
+export async function buildWriteRowTx(
     signer: PublicKey,
     root: PublicKey,
     table: PublicKey,
@@ -22,7 +22,7 @@ export async function writeRow(
 
     // 1) 테이블 컬럼 메타 로드
     const meta = await getTableColumns({
-        idlPath: "./target/idl/idl.json",
+        idlPath: "../../../target/idl/idl.json",
         userPubkey: signer.toBase58(),
         tableName,
     });
@@ -70,7 +70,7 @@ export async function writeRow(
 
 }
 
-export async function pushDbInstruction(
+export async function buildPushDbInstructionTx(
     signer: PublicKey,
     root: PublicKey,
     instructionTable: PublicKey,
@@ -82,7 +82,7 @@ export async function pushDbInstruction(
 ) {
 
     const columns = await getTableColumns({
-        idlPath: "./target/idl/idl.json",
+        idlPath: "../../../target/idl/idl.json",
         userPubkey: signer.toBase58(),
         tableName: tableName,
     }); 

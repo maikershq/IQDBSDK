@@ -8,6 +8,7 @@ import {
     sendAndConfirmTransaction,
 } from "@solana/web3.js";
 import {loadIdlFromFile} from "./idl";
+import {pdaRoot, pdaTxRef} from "../provider/pda.provider";
 
 export function getProvider(): AnchorProvider {
     const connection = new Connection(configs.network, "confirmed");
@@ -19,11 +20,18 @@ export function getProvider(): AnchorProvider {
     return provider;
 }
 export function  getProgram(): Program {
-    const idl: Idl = loadIdlFromFile("./target/idl/idl.json");
+    const idl: Idl = loadIdlFromFile("../../target/idl/idl.json");
     const programId = new PublicKey(configs.programId) as any;
     return new Program(idl, programId);
 }
 
-export async function txSend(connection: Connection, tx: Transaction, signerKeypair: any) {
-    return await sendAndConfirmTransaction(connection, tx, [signerKeypair]);
+export function getCtx() {
+    const provider = getProvider();
+    const {connection} = provider;
+    const signer = provider.wallet;
+    const keypair = (signer as any).payer;
+    const signerPk: PublicKey = signer.publicKey;
+    const rootPda = pdaRoot(signerPk);
+    const txRefPda = pdaTxRef(signerPk);
+    return {provider, connection, signer, keypair, signerPk, rootPda, txRefPda};
 }

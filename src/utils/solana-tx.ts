@@ -1,7 +1,11 @@
-import { Connection, PublicKey, ParsedTransactionWithMeta, ConfirmedSignatureInfo } from "@solana/web3.js";
+import { Connection, PublicKey,sendAndConfirmTransaction,Transaction, ParsedTransactionWithMeta, ConfirmedSignatureInfo } from "@solana/web3.js";
+
 import { BorshInstructionCoder } from "@coral-xyz/anchor";
 import bs58 from "bs58";
 import { toU8 } from "./bytes";
+export async function sendTx(connection: Connection, tx: Transaction, keypair: any) {
+    return await sendAndConfirmTransaction(connection, tx, [keypair]);
+}
 
 export async function getSignaturesFor(address: PublicKey, connection: Connection, limit: number) {
     const out: ConfirmedSignatureInfo[] = [];
