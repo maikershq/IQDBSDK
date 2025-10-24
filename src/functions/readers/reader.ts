@@ -334,6 +334,189 @@ export async function getTableColumns({
     };
 }
 
+
+
+/**
+ * 지정한 테이블 이름의 최근 행(Row[])만 스캔/반환
+ * - write_data로 기록된 원본 행에 대해, database_instruction의 내용을 오버레이 방식으로 병합
+ */
+export async function readRowsByTable({
+    idlPath,
+    userPubkey,
+    programIdStr,
+    tableName,
+    maxTx = 100,
+    perTableLimit,
+}: {
+    idlPath: string;
+    userPubkey: string;
+    programIdStr?: string;
+    tableName: string;
+    maxTx?: number;
+    perTableLimit?: number;
+}): Promise<Row[]> {
+    const idl = loadIdlFromFile(idlPath);
+    const ixCoder = makeIxCoder(idl);
+    const connection = new Connection(configs.network, "confirmed");
+
+    const user = new PublicKey(userPubkey);
+    const programId = new PublicKey(programIdStr || (constants?.iqDataBaseContractId ?? configs.programId));
+
+    const rootPda = pdaRoot(user);
+    const tableSeedBytes = deriveSeedBytes(tableName);
+    const targetSeedHex = Buffer.from(tableSeedBytes).toString("hex");
+    const tablePda = pdaTable(rootPda, tableSeedBytes);
+    const instPda = pdaInstructionTable(rootPda, tableSeedBytes);
+
+    const lists = await Promise.all([tablePda, instPda].map((addr) => getSignaturesFor(addr, connection, maxTx)));
+    const sigMap = new Map<string, ConfirmedSignatureInfo>();
+    for (const list of lists) {
+        for (const s of list) {
+            if (!sigMap.has(s.signature)) sigMap.set(s.signature, s);
+        }
+    }
+    const sigs = Array.from(sigMap.values())
+        .sort((a, b) => (b.blockTime || 0) - (a.blockTime || 0))
+        .slice(0, maxTx);
+
+    const programIdB58 = programId.toBase58();
+    type WriteRow = { signature: string; row: Row };
+    const writeRows: WriteRow[] = [];
+    const instructionMap = new Map<string, Row>();
+
+    // 헬퍼: 배열 형태 입력을 컬럼-값 객체로 변환
+    const entriesToRow = (entries: any[]): Row => {
+        const out: Row = {};
+        for (const entry of entries) {
+            if (!entry || typeof entry !== "object") continue;
+            const column =
+                (entry as any).column ??
+                (entry as any).col ??
+                (entry as any).key ??
+                (entry as any).name ??
+                null;
+            if (!column) continue;
+            const data =
+                (entry as any).data ??
+                (entry as any).value ??
+                (entry as any).val ??
+                (entry as any).dataJson ??
+                (entry as any).data_json ??
+                null;
+            out[String(column)] = data;
+        }
+        return out;
+    };
+
+    // 헬퍼: database_instruction의 content 파싱
+    const parseInstructionContent = (raw: string): Row => {
+        const input = raw ?? "";
+        const trimmed = input.trim();
+        if (!trimmed) return { __delete: true };
+        if (/^\s*\[/.test(trimmed)) {
+            try {
+                const parsed = JSON.parse(trimmed);
+                if (Array.isArray(parsed)) {
+                    return entriesToRow(parsed);
+                }
+            } catch {
+                // ignore
+            }
+        }
+        const loose = tryParseJsonLoose(input);
+        if (loose && typeof loose === "object") {
+            if (Array.isArray((loose as any).updates)) return entriesToRow((loose as any).updates);
+            if (Array.isArray((loose as any).rows)) return entriesToRow((loose as any).rows);
+            if (Array.isArray((loose as any).data)) return entriesToRow((loose as any).data);
+        }
+        return loose;
+    };
+
+    const shouldDelete = (override: Row | undefined): boolean => {
+        if (!override || typeof override !== "object") return false;
+        const lower = (val: any) => (typeof val === "string" ? val.toLowerCase() : "");
+        return (
+            (override as any).delete === true ||
+            (override as any).deleted === true ||
+            (override as any).__delete === true ||
+            lower((override as any).action) === "delete" ||
+            lower((override as any).mode) === "delete" ||
+            lower((override as any).op) === "delete" ||
+            lower((override as any).type) === "delete" ||
+            lower((override as any).status) === "deleted"
+        );
+    };
+
+    // 트랜잭션 디코드
+    for (const s of sigs) {
+        const tx = await connection.getTransaction(s.signature, { maxSupportedTransactionVersion: 0 });
+        if (!tx) continue;
+        const decoded = decodeAllIxsFromTx(tx as any, programIdB58, ixCoder);
+        for (const d of decoded) {
+            try {
+                if (d.name === "write_data" || d.name === "writeData") {
+                    const seedHex = toHex(d.data.table_seed ?? d.data[0]);
+                    if (seedHex !== targetSeedHex) continue;
+                    const payloadStr = toStr(d.data.row_json_tx ?? d.data.rowJsonTx ?? d.data[2]);
+                    writeRows.push({ signature: s.signature, row: tryParseJsonLoose(payloadStr) });
+                } else if (d.name === "database_instruction" || d.name === "databaseInstruction") {
+                    const seedHex = toHex(d.data.table_seed ?? d.data[0]);
+                    if (seedHex !== targetSeedHex) continue;
+                    const targetSig = toStr(d.data.target_tx ?? d.data[2] ?? d.data[1]);
+                    if (!targetSig || instructionMap.has(targetSig)) continue;
+                    const contentStr = toStr(d.data.content_json_tx ?? d.data.contentJsonTx ?? d.data[3]);
+                    instructionMap.set(targetSig, parseInstructionContent(contentStr));
+                }
+            } catch {
+                // skip decode errors
+            }
+        }
+    }
+
+    // 오버레이 병합 + 각 Row에 txid(__txSignature) 부착
+    const attachHiddenMeta = (row: Row, signature: string): Row => {
+        const clone: Row = row && typeof row === "object" ? { ...row } : ({} as Row);
+        try {
+            Object.defineProperty(clone, "__txSignature", {
+                value: signature,
+                enumerable: false,
+                configurable: true,
+                writable: false,
+            });
+        } catch {
+            (clone as any).__txSignature = signature;
+        }
+        return clone;
+    };
+
+    const out: Row[] = [];
+    for (const { signature, row } of writeRows) {
+        const override = instructionMap.get(signature);
+        if (!override) {
+            out.push(attachHiddenMeta(row, signature));
+            continue;
+        }
+        if (shouldDelete(override)) continue;
+
+        const baseClone: Row = row && typeof row === "object" ? { ...row } : {};
+        if (typeof override !== "object") {
+            if (override != null) (baseClone as any).value = override;
+            out.push(attachHiddenMeta(baseClone, signature));
+            continue;
+        }
+        for (const [k, v] of Object.entries(override)) {
+            if (v === undefined) {
+                delete (baseClone as any)[k];
+            } else {
+                (baseClone as any)[k] = v;
+            }
+        }
+        out.push(attachHiddenMeta(baseClone, signature));
+    }
+
+    return perTableLimit ? out.slice(0, perTableLimit) : out;
+}
+
 /* ---------------------- main read entry ---------------------- */
 export async function readTxRefPretty({
     idlPath,
@@ -412,4 +595,6 @@ export async function readTxRefPretty({
     printTables(allNames, tablesMeta, rowsByTable, perTableLimit);
     console.log("✅ Done.");
 }
+
+
 
