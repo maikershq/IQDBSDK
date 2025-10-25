@@ -214,3 +214,4 @@ src/
 ```
 ## 6) Feedback Notes For README Evolution
 The updated README.md is crafted to reflect the latest structure and API of your SDK as defined in the `index.ts`. It's focused on correct usage, examples, and flows tied directly to the SDK's features.
+# IQDBSDKTEST
