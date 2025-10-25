@@ -1,33 +1,29 @@
 {
   "name": "@iqlabsteam/iqdb",
-  "version": "1.0.1",
-  "description": "On-chain database SDK for Solana — by IQ Labs.",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/yourusername/iqdb.git"
-  },
-  "author": "IQ Labs <contact@iqlabs.dev>",
-  "license": "ISC",
-  "keywords": [
-    "solana",
-    "onchain",
-    "database",
-    "iqdb",
-    "pda",
-    "code-in"
-  ],
-  "scripts": {
-    "build": "tsc",
-    "prepare": "npm run build",
-    "test": "node test.js"
+  "version": "1.0.10",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
   },
   "files": [
-    "dist/**/*"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
-  "dependencies": {},
+  "sideEffects": false,
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "tsup src/index.ts --dts --format esm,cjs --clean",
+    "prepublishOnly": "npm run build"
+  },
   "devDependencies": {
-    "typescript": "^5.0.0"
+    "tsup": "^8.5.0"
   }
 }

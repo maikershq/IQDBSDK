@@ -1,4 +1,7 @@
-import {  AnchorProvider ,setProvider,Program,Idl} from "@coral-xyz/anchor";
+
+import { AnchorProvider,setProvider, Program,BorshAccountsCoder, BorshInstructionCoder } from "@coral-xyz/anchor";
+import type { Idl } from "@coral-xyz/anchor";
+
 import { configs } from "../configs";
 
 import {

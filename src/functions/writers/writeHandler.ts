@@ -9,7 +9,7 @@ import {buildInstructionPayload} from "../../utils/json";
 import {
     Transaction,
 } from "@solana/web3.js";
-import {CreateTableResult, UpdateTableListResult} from "../types/types"
+import type { CreateTableResult, UpdateTableListResult } from "../types/types";
 import {readTableMeta} from "../readers/readHandlerfunction";
 
 export async function createTable(tableName: string, columnNames: string[], idCol?: string, extKeys: string[] = []): Promise<CreateTableResult> {

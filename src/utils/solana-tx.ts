@@ -1,4 +1,5 @@
-import { Connection, PublicKey,sendAndConfirmTransaction,Transaction, ParsedTransactionWithMeta, ConfirmedSignatureInfo } from "@solana/web3.js";
+import { Connection, PublicKey, sendAndConfirmTransaction, Transaction } from "@solana/web3.js";
+import type { ParsedTransactionWithMeta, ConfirmedSignatureInfo } from "@solana/web3.js";
 
 import { BorshInstructionCoder } from "@coral-xyz/anchor";
 import bs58 from "bs58";

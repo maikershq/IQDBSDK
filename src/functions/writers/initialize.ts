@@ -10,8 +10,7 @@ import {deriveSeedBytes} from "../../utils/seed";
 import {toStr, toU8} from "../../utils/bytes";
 import {buildUpdateTableTx} from "./table";
 import {sendTx} from "../../utils/solana-tx";
-import {UpdateColumnsResult} from "../types/types";
-
+import type { UpdateColumnsResult } from "../types/types";
 const enc = new TextEncoder();
 
 

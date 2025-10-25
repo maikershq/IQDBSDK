@@ -33,7 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.updateTable = exports.initializeRoot = exports.readRowsByTableWithExt = exports.readRowsByTable = exports.searchTableByName = exports.getTableColumns = exports.collectRowsFromTxRef = exports.readRootAndTables = exports.readTableMeta = exports.listRootTables = exports.updateTableList = exports.pushInstruction = exports.writeRow = exports.ensureExtTable = exports.ensureTable = exports.ensureRoot = exports.createExtTable = exports.createTable = void 0;
+exports.updateTable = exports.initializeRoot = exports.readRowsByTableWithExt = exports.readRowsByTable = exports.searchTableByName = exports.getTableColumns = exports.collectRowsFromTxRef = exports.readRootAndTables = exports.readTableMeta = exports.listRootTables = exports.getProvider = exports.getProgram = exports.getCtx = exports.updateTableList = exports.pushInstruction = exports.writeRow = exports.ensureExtTable = exports.ensureTable = exports.ensureRoot = exports.createExtTable = exports.createTable = void 0;
 exports.createIQDB = createIQDB;
 var writeHandler_1 = require("./functions/writers/writeHandler");
 Object.defineProperty(exports, "createTable", { enumerable: true, get: function () { return writeHandler_1.createTable; } });
@@ -44,6 +44,10 @@ Object.defineProperty(exports, "ensureExtTable", { enumerable: true, get: functi
 Object.defineProperty(exports, "writeRow", { enumerable: true, get: function () { return writeHandler_1.writeRow; } });
 Object.defineProperty(exports, "pushInstruction", { enumerable: true, get: function () { return writeHandler_1.pushInstruction; } });
 Object.defineProperty(exports, "updateTableList", { enumerable: true, get: function () { return writeHandler_1.updateTableList; } });
+var anchorItems_1 = require("./utils/anchorItems");
+Object.defineProperty(exports, "getCtx", { enumerable: true, get: function () { return anchorItems_1.getCtx; } });
+Object.defineProperty(exports, "getProgram", { enumerable: true, get: function () { return anchorItems_1.getProgram; } });
+Object.defineProperty(exports, "getProvider", { enumerable: true, get: function () { return anchorItems_1.getProvider; } });
 var readHandlerfunction_1 = require("./functions/readers/readHandlerfunction");
 Object.defineProperty(exports, "listRootTables", { enumerable: true, get: function () { return readHandlerfunction_1.listRootTables; } });
 Object.defineProperty(exports, "readTableMeta", { enumerable: true, get: function () { return readHandlerfunction_1.readTableMeta; } });

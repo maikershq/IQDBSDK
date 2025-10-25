@@ -3,6 +3,7 @@ export {
     createTable, createExtTable, ensureRoot, ensureTable, ensureExtTable,
     writeRow, pushInstruction, updateTableList,
 } from "./functions/writers/writeHandler"
+export {getCtx, getProgram, getProvider} from "./utils/anchorItems";
 
 export { listRootTables, readTableMeta } from "./functions/readers/readHandlerfunction"
 

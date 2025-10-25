@@ -1,6 +1,7 @@
 import * as anchor from "@coral-xyz/anchor";
 import { BorshAccountsCoder, BorshInstructionCoder } from "@coral-xyz/anchor";
-import { Connection, PublicKey, ConfirmedSignatureInfo } from "@solana/web3.js";
+import { Connection, PublicKey } from "@solana/web3.js";
+import type { ConfirmedSignatureInfo } from "@solana/web3.js";
 import { Buffer } from "buffer";
 
 import { configs, constants } from "../../configs";
@@ -11,10 +12,14 @@ import { loadIdlFromFile } from "../../utils/idl";
 import { toStr, toU8 } from "../../utils/bytes";
 import { makeAccountsCoder, makeIxCoder } from "../../utils/coders";
 import { fetchAndDecode } from "../../utils/accounts";
-import { Row, tryParseJsonLoose, pushRow } from "../../utils/json";
+
+import { tryParseJsonLoose, pushRow } from "../../utils/json";
+import type { Row } from "../../utils/json";
+
 import { getSignaturesFor, decodeAllIxsFromTx } from "../../utils/solana-tx";
 import { deriveSeedBytes, deriveSeedHex } from "../../utils/seed";
-import {ExtTableInfo, ReadRowsWithExtResult, RowWithMeta} from "../types/types";
+import type { instructionRow, sigContent } from "../types/types";
+import type { ExtTableInfo, ReadRowsWithExtResult, RowWithMeta } from "../types/types";
 
 const toHex = (value: any) => Buffer.from(toU8(value)).toString("hex");
 
@@ -164,10 +169,6 @@ export async function searchTableByName({
     const instruTargets: PublicKey[] = [...(instPda ? [instPda] : [])];
     const programIdB58 = programId.toBase58();
 
-    interface sigContent {
-        signature: string;
-        content: any;
-    }
 
     const sigContentRows: sigContent[] = [];
 
@@ -217,10 +218,7 @@ export async function searchTableByName({
     }
 
     // handle instruction table rows
-    interface instructionRow {
-        signature: string;
-        content: any;
-    }
+
     const targetContent: instructionRow[] = [];
 
     const instruSignatureLists = await Promise.all(instruTargets.map(addr => getSignaturesFor(addr, connection, maxTx)));

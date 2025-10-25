@@ -35,6 +35,7 @@ The SDK exposes a high-level API through `src/index.ts` for developers to intera
 ### Install dependencies:
 Use `npm`, `pnpm`, or `yarn`.
 ```
+npm i @solana/web3.js @coral-xyz/anchor @noble/hashes bs58
 npm i @iqlabsteam/iqdb
 ```
 ### Develop with the SDK:
