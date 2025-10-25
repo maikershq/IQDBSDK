@@ -56,7 +56,7 @@ The SDK is accessed through in `src/index.ts`.
 #### Programmatic Usage:
 ```
 typescript
-import { createIQDB } from "./src/index";
+import { createIQDB } from  "@iqlabsteam/iqdb";
 
 const iqdb = createIQDB(); // Initialize IQDB SDK.
 const signer = "Your Connected Wallet"; // Make sure Anchor wallet config is loaded.
@@ -190,7 +190,7 @@ API methods for reading on-chain table metadata and rows:
        createTable, // Full flex builder for tables.
        listRootTables,
        ensureRoot,
-   } from "./src/functions/writers/writeHandler";
+   } from  "@iqlabsteam/iqdb";
    ```
 
 2. **Extension Table Flows**
