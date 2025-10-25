@@ -1,5 +1,5 @@
 {
-  "name": "iqdb",
+  "name": "@iqlabsteam/iqdb",
   "version": "1.0.0",
   "description": "On-chain database SDK for Solana — by IQ Labs.",
   "main": "dist/index.js",
