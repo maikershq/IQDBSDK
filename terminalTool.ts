@@ -1,7 +1,7 @@
 import {pretty} from "./src/utils/json";
 import {createInterface} from "readline/promises";
 import {getCtx} from "./src/utils/anchorItems";
-import {listRootTables,pushInstruction, readRowsByTable,readTableMeta} from "./src";
+import {listRootTables, pushInstruction, readRowsByTable, readRowsByTableWithExt, readTableMeta} from "./src";
 
 function buildRowPreview(row: any, idCol?: string, maxLen = 120): string {
     const idPart = idCol && row && row[idCol] != null ? `(${idCol}:${String(row[idCol])}) ` : "";
@@ -169,9 +169,20 @@ async function editRowInteractive(baseRow: any, columns: string[], idCol?: strin
         }
     }
 }
-async function manageRowMenu(tableName: string, chosenRow: any, txid: string, idCol: string | undefined, columns: string[]) {
+async function manageRowMenu(
+    tableName: string,
+    chosenRow: any,
+    txid: string,
+    idCol: string | undefined,
+    columns: string[],
+    extCtx?: { rowId: string; extByKey: Record<string, any[]> } // Ext context (if any)
+) {
     console.log(`Selected row txid: ${txid}`);
-    const menu = ["Update", "Delete", "Quit"];
+
+    const hasExt = !!(extCtx && extCtx.extByKey && Object.keys(extCtx.extByKey).length > 0);
+    const baseMenu = ["Update", "Delete"];
+    const menu = hasExt ? [...baseMenu, "Manage Ext", "Quit"] : [...baseMenu, "Quit"];
+
     const idx = await selectFromListInteractive(menu, "Do you want to manage this?");
     if (idx == null) return;
 
@@ -181,26 +192,145 @@ async function manageRowMenu(tableName: string, chosenRow: any, txid: string, id
             console.log("Update canceled.");
             return;
         }
-        // send instruction (before -> chosenRow, after -> updated)
         try {
             await pushInstruction(tableName, txid, JSON.stringify(chosenRow), JSON.stringify(updated));
             console.log("Update instruction sent.");
         } catch (e: any) {
             console.error("Failed to send update instruction:", e?.message || e);
         }
-    } else if (menu[idx] === "Delete") {
+        return;
+    }
+
+    if (menu[idx] === "Delete") {
         try {
             await pushInstruction(tableName, txid, JSON.stringify(chosenRow), "");
             console.log("Delete instruction sent.");
         } catch (e: any) {
             console.error("Failed to send delete instruction:", e?.message || e);
         }
-    } else {
-        // Quit
-        console.log("Quit without changes.");
+        return;
     }
-}
 
+    if (menu[idx] === "Manage Ext") {
+        if (!hasExt) {
+            console.log("(no ext rows for this base row)");
+            return;
+        }
+
+        // 1) choose extKey
+        const extKeys = Object.keys(extCtx!.extByKey);
+        const keyIdx = await selectFromListInteractive(extKeys, "Choose extKey (↑/↓, Enter):");
+        if (keyIdx == null || keyIdx < 0 || keyIdx >= extKeys.length) return;
+        const extKey = extKeys[keyIdx];
+
+        // 2) see the rows in extKey
+        const extRows = extCtx!.extByKey[extKey] || [];
+        if (!extRows.length) {
+            console.log("(no ext rows)");
+            return;
+        }
+
+        // 3) read ext table meta idCol/columns
+        const extTableName = `${tableName}/${extCtx!.rowId}/${extKey}`;
+        let extIdCol: string | undefined;
+        let extColumns: string[] = [];
+        try {
+            const extMeta = await readTableMeta(extTableName);
+            extIdCol = extMeta.idCol;
+            extColumns = Array.isArray(extMeta.columns) ? extMeta.columns : [];
+        } catch (e: any) {
+            console.warn("Failed to read ext table meta, fallback to dynamic columns:", e?.message || e);
+            extColumns = Object.keys(extRows[0] || {}).filter(k => !k.startsWith("__"));
+            extIdCol = undefined;
+        }
+
+        // 4) select ext row
+        const extSel = await selectRowTxFromRows(extRows, extIdCol);
+        if (!extSel) return;
+        const { txid: extTxid, row: extRow } = extSel;
+
+        // 5) manage ext row
+        const extMenu = ["Update (Ext)", "Delete (Ext)", "Back"];
+        const extIdx = await selectFromListInteractive(extMenu, `Manage Ext (${extKey})`);
+        if (extIdx == null) return;
+
+        if (extMenu[extIdx] === "Update (Ext)") {
+            const updated = await editRowInteractive(extRow, extColumns, extIdCol);
+            if (!updated) {
+                console.log("Update canceled.");
+                return;
+            }
+            try {
+                await pushInstruction(extTableName, extTxid, JSON.stringify(extRow), JSON.stringify(updated));
+                console.log("Update instruction (ext) sent.");
+            } catch (e: any) {
+                console.error("Failed to send update instruction (ext):", e?.message || e);
+            }
+            return;
+        }
+
+        if (extMenu[extIdx] === "Delete (Ext)") {
+            try {
+                await pushInstruction(extTableName, extTxid, JSON.stringify(extRow), "");
+                console.log("Delete instruction (ext) sent.");
+            } catch (e: any) {
+                console.error("Failed to send delete instruction (ext):", e?.message || e);
+            }
+            return;
+        }
+
+        // Back
+        return;
+    }
+
+    // Quit
+    console.log("Quit without changes.");
+}
+// export async function startReaders() {
+//     const {signerPk} = getCtx();
+//     console.log("== Read & Print ==");
+//
+//     const tables = await listRootTables();
+//     if (!tables || tables.length === 0) {
+//         console.log("No tables found in root.");
+//         return;
+//     }
+//
+//     const names = tables.map(t => t.name);
+//     const selIdx = await selectFromListInteractive(names, "Choose table (↑/↓, Enter):");
+//     if (selIdx == null || selIdx < 0 || selIdx >= names.length) {
+//         console.log("Invalid selection. Abort.");
+//         return;
+//     }
+//     const selectedName = names[selIdx];
+//     console.log(`\n== Read Rows for: ${selectedName} ==`);
+//     const rows = await readRowsByTable({
+//
+//         idlPath: "./target/idl/idl.json",
+//         userPubkey: signerPk.toBase58(),
+//         tableName: selectedName,
+//         maxTx: 100,
+//     });
+//
+//     const meta = await readTableMeta(selectedName);
+//     const idCol = meta.idCol;
+//     const extKeys = meta.extKeys || [];
+//
+//     if (!rows || rows.length === 0) {
+//         console.log("(no rows)");
+//         return;
+//     }
+//
+//     // Select a row → obtain txid + row
+//     const selection = await selectRowTxFromRows(rows, idCol);
+//     if (!selection) return;
+//     const { txid, row } = selection;
+//
+//     // Run manage menu
+//     await manageRowMenu(selectedName, row, txid, idCol, meta.columns);
+//
+//
+// }
 export async function startReaders() {
     const {signerPk} = getCtx();
     console.log("== Read & Print ==");
@@ -219,13 +349,17 @@ export async function startReaders() {
     }
     const selectedName = names[selIdx];
     console.log(`\n== Read Rows for: ${selectedName} ==`);
-    const rows = await readRowsByTable({
 
+    // ▼: readRowsByTable → readRowsByTableWithExt
+    const result = await readRowsByTableWithExt({
         idlPath: "./target/idl/idl.json",
         userPubkey: signerPk.toBase58(),
         tableName: selectedName,
         maxTx: 100,
+        // perTableLimit:  add this if you want
     });
+    const rows = result.base.rows; // 기존 rows와 동일한 형태(Row[])로 사용
+
     const meta = await readTableMeta(selectedName);
     const idCol = meta.idCol;
     const extKeys = meta.extKeys || [];
@@ -235,13 +369,22 @@ export async function startReaders() {
         return;
     }
 
+    // print the ext tables
+    if (result.ext.length > 0) {
+        const byKey: Record<string, number> = {};
+        for (const e of result.ext) byKey[e.extKey] = (byKey[e.extKey] ?? 0) + e.rows.length;
+        console.log(`(ext tables found) ${Object.entries(byKey).map(([k,v])=>`${k}:${v}`).join(", ")}`);
+    }
+
     // Select a row → obtain txid + row
     const selection = await selectRowTxFromRows(rows, idCol);
     if (!selection) return;
     const { txid, row } = selection;
 
-    // Run manage menu
-    await manageRowMenu(selectedName, row, txid, idCol, meta.columns);
+    const rowIdStr = idCol ? String(row[idCol]) : ((row as any).__txSignature || "unknown");
+    const extByKey = (result.groupedByRowId[rowIdStr]?.ext) || {};
 
-
-}
+    await manageRowMenu(selectedName, row, txid, idCol, meta.columns, {
+        rowId: rowIdStr,
+        extByKey,
+    });}

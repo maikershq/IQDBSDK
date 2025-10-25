@@ -1,7 +1,7 @@
 
 import { PublicKey } from "@solana/web3.js";
 import { getProvider } from "../../utils/anchorItems";
-import { readTxRefPretty, searchTableByName, getTableColumns } from "./reader";
+import { searchTableByName, getTableColumns } from "./reader";
 
 ///Check: I think ai apply this on the "readRowsByTable" on reader function
 export async function instructionFilter(tableName?: string): Promise<any> {

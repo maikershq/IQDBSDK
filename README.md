@@ -105,25 +105,6 @@ Notes:
     - database_instruction(table_name, mode, target_tx, content_json_tx)
 - Pretty prints in the requested style.
 
-Programmatic usage:
-------------------------------------------------------------------
-await readTxRefPretty({
-idlPath: "./idl/iq_database.json",   // Set to your IDL path
-userPubkey,                               // Uses current solana wallet by default
-maxTx: 100,                               // how many recent tx to scan
-perTableLimit: 20                         // optional, rows per table printed
-});
-
-Sample output:
-------------------------------------------------------------------
-catfood { columns: ['name','price'] }
-L rows
-{ name:'cat_meme', price:100 }
-{ name:'another_cat', price:250 }
-
-coffee { columns: ['name','price'] }
-L rows
-{ name:'americano', price:400 }
 
 ====================================================================
 5) Troubleshooting

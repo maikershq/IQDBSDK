@@ -1,4 +1,5 @@
 import { PublicKey } from "@solana/web3.js";
+import {Row} from "../../utils/json";
 export type CreateTableResult = {
     initialized: boolean;
     initSignature?: string;
@@ -17,3 +18,27 @@ export type UpdateTableListResult = {
     signature: string;
     root: PublicKey;
 };
+
+export  type RowWithMeta = Row & { __txSignature?: string };
+
+export interface BaseTableInfo {
+    name: string;
+    seedHex: string;
+    idCol?: string;
+    extKeys: string[];
+    rows: RowWithMeta[];
+}
+
+export interface ExtTableInfo {
+    name: string;   // "TableName/<rowId>/<extKey>"
+    seedHex: string;
+    extKey: string;
+    rowId: string;
+    rows: RowWithMeta[];
+}
+
+export interface ReadRowsWithExtResult {
+    base: BaseTableInfo;
+    ext: ExtTableInfo[];   // 평탄 리스트
+    groupedByRowId: Record<string, { base?: RowWithMeta; ext: Record<string, RowWithMeta[]> }>;
+}

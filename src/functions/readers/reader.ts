@@ -14,6 +14,7 @@ import { fetchAndDecode } from "../../utils/accounts";
 import { Row, tryParseJsonLoose, pushRow } from "../../utils/json";
 import { getSignaturesFor, decodeAllIxsFromTx } from "../../utils/solana-tx";
 import { deriveSeedBytes, deriveSeedHex } from "../../utils/seed";
+import {ExtTableInfo, ReadRowsWithExtResult, RowWithMeta} from "../types/types";
 
 const toHex = (value: any) => Buffer.from(toU8(value)).toString("hex");
 
@@ -336,10 +337,7 @@ export async function getTableColumns({
 
 
 
-/**
- * 지정한 테이블 이름의 최근 행(Row[])만 스캔/반환
- * - write_data로 기록된 원본 행에 대해, database_instruction의 내용을 오버레이 방식으로 병합
- */
+
 export async function readRowsByTable({
     idlPath,
     userPubkey,
@@ -473,6 +471,7 @@ export async function readRowsByTable({
         }
     }
 
+
     // 오버레이 병합 + 각 Row에 txid(__txSignature) 부착
     const attachHiddenMeta = (row: Row, signature: string): Row => {
         const clone: Row = row && typeof row === "object" ? { ...row } : ({} as Row);
@@ -517,85 +516,108 @@ export async function readRowsByTable({
     return perTableLimit ? out.slice(0, perTableLimit) : out;
 }
 
-// maybe this thing should change as return string, or else it should go to terminal code
-/* ---------------------- main read entry ---------------------- */
-export async function readTxRefPretty({
-    idlPath,
-    userPubkey,
-    programIdStr,
-    maxTx = 100,
-    perTableLimit,
-}: {
+
+export async function readRowsByTableWithExt({
+                                                 idlPath,
+                                                 userPubkey,
+                                                 programIdStr,
+                                                 tableName,
+                                                 maxTx = 100,
+                                                 perTableLimit,
+                                             }: {
     idlPath: string;
     userPubkey: string;
     programIdStr?: string;
+    tableName: string;
     maxTx?: number;
     perTableLimit?: number;
-}) {
-    const idl = loadIdlFromFile(idlPath);
-    const accCoder = makeAccountsCoder(idl);
-    const ixCoder = makeIxCoder(idl);
-    const connection = new Connection(configs.network, "confirmed");
+}): Promise<ReadRowsWithExtResult> {
+    // 1) Fetch metadata (idCol, extKeys)
+    const s = await searchTableByName({
+        idlPath,
+        userPubkey,
+        programIdStr,
+        tableName,
+        maxTx,
+    });
+    const resolvedName = s.tableName;          // Actual table name (use the readable name if available instead of hash)
+    const idCol = s.idCol;
+    const extKeys = Array.isArray(s.extKeys) ? s.extKeys : [];
 
-    const user = new PublicKey(userPubkey);
-    const programId = new PublicKey(programIdStr || (constants?.iqDataBaseContractId ?? configs.programId));
+    // 2) Read base rows
+    const baseRows = await readRowsByTable({
+        idlPath,
+        userPubkey,
+        programIdStr,
+        tableName: resolvedName,
+        maxTx,
+        perTableLimit,
+    });
 
-    const { tableSeeds } = await readRootAndTables(connection, accCoder, user);
-
-    // 1) 기본 테이블들 조회
-    const baseResults = await Promise.all(
-        tableSeeds.map(async (seedHex) => {
-            try {
-                const r = await searchTableByName({ idlPath, userPubkey, programIdStr, tableSeed: seedHex, maxTx });
-                return { seedHex, name: r.tableName, rows: r.rows, columns: r.columns, idCol: r.idCol, extKeys: r.extKeys, tablePda: r.tablePda, instPda: r.instPda };
-            } catch {
-                return { seedHex, name: seedHex, rows: [] as Row[], columns: [] as string[], idCol: undefined, extKeys: [] as string[], tablePda: null as any, instPda: null as any };
-            }
-        })
-    );
-
-    // 2) 각 기본 테이블의 행을 스캔해 확장 테이블 이름 "TableName/RowId/ExtKey" 생성
-    const extNameSet = new Set<string>();
-    for (const r of baseResults) {
-        if (!r.idCol || !r.extKeys || r.extKeys.length === 0) continue;
-        for (const row of r.rows) {
-            const rowIdVal = (row as any)?.[r.idCol];
+    // 3) Build target list for extension tables: "<name>/<rowId>/<extKey>"
+    const extTargets: Array<{ name: string; rowId: string; extKey: string }> = [];
+    if (idCol && extKeys.length > 0) {
+        for (const r of baseRows as RowWithMeta[]) {
+            const rowIdVal = (r as any)?.[idCol];
             if (rowIdVal == null) continue;
             const rowIdStr = String(rowIdVal);
-            for (const ek of r.extKeys) {
-                extNameSet.add(`${r.name}/${rowIdStr}/${ek}`);
+            for (const ek of extKeys) {
+                extTargets.push({ name: `${resolvedName}/${rowIdStr}/${ek}`, rowId: rowIdStr, extKey: ek });
             }
         }
     }
-    const extTableNames = Array.from(extNameSet);
 
-    // 3) 확장 테이블들 조회
-    const extResults = await Promise.all(
-        extTableNames.map(async (name) => {
+    // 4) Read extension tables
+    const extResults: ExtTableInfo[] = [];
+    await Promise.all(
+        extTargets.map(async (t) => {
             try {
-                const r = await searchTableByName({ idlPath, userPubkey, programIdStr, tableName: name, maxTx });
-                return { seedHex: r.tableSeed, name: r.tableName, rows: r.rows, columns: r.columns, idCol: r.idCol, extKeys: r.extKeys, tablePda: r.tablePda, instPda: r.instPda };
+                const rows = await readRowsByTable({
+                    idlPath,
+                    userPubkey,
+                    programIdStr,
+                    tableName: t.name,
+                    maxTx,
+                    perTableLimit,
+                });
+                extResults.push({
+                    name: t.name,
+                    seedHex: deriveSeedHex(t.name),
+                    extKey: t.extKey,
+                    rowId: t.rowId,
+                    rows: rows as RowWithMeta[],
+                });
             } catch {
-                const fallbackSeed = deriveSeedHex(name);
-                return { seedHex: fallbackSeed, name, rows: [] as Row[], columns: [] as string[], idCol: undefined, extKeys: [] as string[], tablePda: null as any, instPda: null as any };
+                // Skip if the extension table doesn’t exist
             }
         })
     );
 
-    // 4) 결과 합치기 + 출력
-    const allNames = [...baseResults.map((r) => r.name), ...extTableNames];
-    const allResults = [...baseResults, ...extResults];
-
-    const rowsByTable: Record<string, Row[]> = {};
-    const tablesMeta: Record<string, { columns: string[], tablePda: PublicKey, instPda: PublicKey | null }> = {};
-    for (const r of allResults) {
-        rowsByTable[r.name] = r.rows;
-        tablesMeta[r.name] = { columns: r.columns, tablePda: r.tablePda, instPda: r.instPda };
+    // 5) Group rows by rowId
+    const groupedByRowId: Record<string, { base?: RowWithMeta; ext: Record<string, RowWithMeta[]> }> = {};
+    for (const r of baseRows as RowWithMeta[]) {
+        const rowId = idCol ? String((r as any)[idCol]) : (r as any).__txSignature || "unknown";
+        groupedByRowId[rowId] = groupedByRowId[rowId] || { ext: {} };
+        groupedByRowId[rowId].base = r;
+    }
+    for (const e of extResults) {
+        groupedByRowId[e.rowId] = groupedByRowId[e.rowId] || { ext: {} };
+        groupedByRowId[e.rowId].ext[e.extKey] = groupedByRowId[e.rowId].ext[e.extKey] || [];
+        groupedByRowId[e.rowId].ext[e.extKey].push(...e.rows);
     }
 
-    printTables(allNames, tablesMeta, rowsByTable, perTableLimit);
-    console.log("✅ Done.");
-}
 
+    return {
+        base: {
+            name: resolvedName,
+            seedHex: s.tableSeed,
+            idCol,
+            extKeys,
+            rows: baseRows as RowWithMeta[],
+        },
+        ext: extResults,
+        groupedByRowId,
+    };
+}
 
 

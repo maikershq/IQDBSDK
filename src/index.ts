@@ -8,7 +8,7 @@ export { listRootTables, readTableMeta } from "./functions/readers/readHandlerfu
 
 export {
     readRootAndTables, collectRowsFromTxRef, getTableColumns,
-    searchTableByName, readRowsByTable, readTxRefPretty,
+    searchTableByName, readRowsByTable,readRowsByTableWithExt
 } from "./functions/readers/reader"
 
 export { initializeRoot, updateTable } from "./functions/writers/initialize"
@@ -45,7 +45,6 @@ export function createIQDB(ctx: IQDBCtx = {}) {
         getTableColumns: (...a: Parameters<typeof R2.getTableColumns>) => R2.getTableColumns(...a),
         searchTableByName: (...a: Parameters<typeof R2.searchTableByName>) => R2.searchTableByName(...a),
         readRowsByTable: (...a: Parameters<typeof R2.readRowsByTable>) => R2.readRowsByTable(...a),
-        readTxRefPretty: (...a: Parameters<typeof R2.readTxRefPretty>) => R2.readTxRefPretty(...a),
 
         // init helpers
         initializeRoot: (...a: Parameters<typeof I.initializeRoot>) => I.initializeRoot(...a),
