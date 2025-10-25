@@ -306,7 +306,7 @@ async function manageRowMenu(
 //     console.log(`\n== Read Rows for: ${selectedName} ==`);
 //     const rows = await readRowsByTable({
 //
-//         idlPath: "./target/idl/idl.json",
+//
 //         userPubkey: signerPk.toBase58(),
 //         tableName: selectedName,
 //         maxTx: 100,
@@ -352,7 +352,6 @@ export async function startReaders() {
 
     // ▼: readRowsByTable → readRowsByTableWithExt
     const result = await readRowsByTableWithExt({
-        idlPath: "./target/idl/idl.json",
         userPubkey: signerPk.toBase58(),
         tableName: selectedName,
         maxTx: 100,

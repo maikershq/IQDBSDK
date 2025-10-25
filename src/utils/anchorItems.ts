@@ -10,7 +10,7 @@ import {
     Transaction,
     sendAndConfirmTransaction,
 } from "@solana/web3.js";
-import {loadIdlFromFile} from "./idl";
+import {loadIDL} from "./idl";
 import {pdaRoot, pdaTxRef} from "../provider/pda.provider";
 
 export function getProvider(): AnchorProvider {
@@ -23,7 +23,7 @@ export function getProvider(): AnchorProvider {
     return provider;
 }
 export function  getProgram(): Program {
-    const idl: Idl = loadIdlFromFile("./target/idl/idl.json");
+    const idl: Idl = loadIDL();
     const programId = new PublicKey(configs.programId) as any;
     return new Program(idl, programId);
 }

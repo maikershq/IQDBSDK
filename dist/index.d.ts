@@ -103,8 +103,7 @@ declare function readRootAndTables(connection: Connection, coder: BorshAccountsC
     globalTableSeeds: string[];
 }>;
 declare function collectRowsFromTxRef(connection: Connection, programId: PublicKey, ixCoder: BorshInstructionCoder, txRefPda: PublicKey, maxCount: number): Promise<Record<string, Row[]>>;
-declare function searchTableByName({ idlPath, userPubkey, programIdStr, tableName, tableSeed, maxTx }: {
-    idlPath: string;
+declare function searchTableByName({ userPubkey, programIdStr, tableName, tableSeed, maxTx }: {
     userPubkey: string;
     programIdStr?: string;
     tableName?: string;
@@ -127,8 +126,7 @@ declare function searchTableByName({ idlPath, userPubkey, programIdStr, tableNam
     targetContent: instructionRow[];
     sigContentRows: sigContent[];
 }>;
-declare function getTableColumns({ idlPath, userPubkey, programIdStr, tableName, tableSeed, maxTx }: {
-    idlPath: string;
+declare function getTableColumns({ userPubkey, programIdStr, tableName, tableSeed, maxTx }: {
     userPubkey: string;
     programIdStr?: string;
     tableName?: string;
@@ -140,16 +138,14 @@ declare function getTableColumns({ idlPath, userPubkey, programIdStr, tableName,
     columns: string[];
     tablePda: anchor.web3.PublicKey;
 }>;
-declare function readRowsByTable({ idlPath, userPubkey, programIdStr, tableName, maxTx, perTableLimit, }: {
-    idlPath: string;
+declare function readRowsByTable({ userPubkey, programIdStr, tableName, maxTx, perTableLimit, }: {
     userPubkey: string;
     programIdStr?: string;
     tableName: string;
     maxTx?: number;
     perTableLimit?: number;
 }): Promise<Row[]>;
-declare function readRowsByTableWithExt({ idlPath, userPubkey, programIdStr, tableName, maxTx, perTableLimit, }: {
-    idlPath: string;
+declare function readRowsByTableWithExt({ userPubkey, programIdStr, tableName, maxTx, perTableLimit, }: {
     userPubkey: string;
     programIdStr?: string;
     tableName: string;
@@ -194,7 +190,6 @@ declare function createIQDB(ctx?: IQDBCtx): {
     }>;
     collectRowsFromTxRef: (connection: _solana_web3_js.Connection, programId: _solana_web3_js.PublicKey, ixCoder: anchor.BorshInstructionCoder, txRefPda: _solana_web3_js.PublicKey, maxCount: number) => Promise<Record<string, Row[]>>;
     getTableColumns: (a_0: {
-        idlPath: string;
         userPubkey: string;
         programIdStr?: string;
         tableName?: string;
@@ -207,7 +202,6 @@ declare function createIQDB(ctx?: IQDBCtx): {
         tablePda: _solana_web3_js.PublicKey;
     }>;
     searchTableByName: (a_0: {
-        idlPath: string;
         userPubkey: string;
         programIdStr?: string;
         tableName?: string;
@@ -231,7 +225,6 @@ declare function createIQDB(ctx?: IQDBCtx): {
         sigContentRows: sigContent[];
     }>;
     readRowsByTable: (a_0: {
-        idlPath: string;
         userPubkey: string;
         programIdStr?: string;
         tableName: string;

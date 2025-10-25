@@ -8,7 +8,7 @@ import { configs, constants } from "../../configs";
 import { pdaRoot, pdaTable, pdaInstructionTable } from "../../provider/pda.provider";
 
 // utils
-import { loadIdlFromFile } from "../../utils/idl";
+import {loadIDL} from "../../utils/idl";
 import { toStr, toU8 } from "../../utils/bytes";
 import { makeAccountsCoder, makeIxCoder } from "../../utils/coders";
 import { fetchAndDecode } from "../../utils/accounts";
@@ -105,14 +105,12 @@ function printTables(
 
 // Search rows for a table by scanning transactions on its table PDA (and instruction PDA if present)
 export async function searchTableByName({
-    idlPath,
     userPubkey,
     programIdStr,
     tableName,
     tableSeed,
     maxTx = 100
 }: {
-    idlPath: string;
     userPubkey: string;
     programIdStr?: string;
     tableName?: string;
@@ -122,7 +120,7 @@ export async function searchTableByName({
     if (!tableName && !tableSeed) {
         throw new Error("Either tableName or tableSeed must be provided");
     }
-    const idl = loadIdlFromFile(idlPath);
+    const idl = loadIDL();
     const accCoder = makeAccountsCoder(idl);
     const ixCoder = makeIxCoder(idl);
     const connection = new Connection(configs.network, "confirmed");
@@ -278,14 +276,12 @@ export async function searchTableByName({
 }
 
 export async function getTableColumns({
-    idlPath,
     userPubkey,
     programIdStr,
     tableName,
     tableSeed,
     maxTx = 100
 }: {
-    idlPath: string;
     userPubkey: string;
     programIdStr?: string;
     tableName?: string;
@@ -295,7 +291,7 @@ export async function getTableColumns({
     if (!tableName && !tableSeed) {
         throw new Error("Either tableName or tableSeed must be provided");
     }
-    const idl = loadIdlFromFile(idlPath);
+    const idl = loadIDL();
     const accCoder = makeAccountsCoder(idl);
     const connection = new Connection(configs.network, "confirmed");
 
@@ -337,21 +333,19 @@ export async function getTableColumns({
 
 
 export async function readRowsByTable({
-    idlPath,
     userPubkey,
     programIdStr,
     tableName,
     maxTx = 100,
     perTableLimit,
 }: {
-    idlPath: string;
     userPubkey: string;
     programIdStr?: string;
     tableName: string;
     maxTx?: number;
     perTableLimit?: number;
 }): Promise<Row[]> {
-    const idl = loadIdlFromFile(idlPath);
+    const idl = loadIDL();
     const ixCoder = makeIxCoder(idl);
     const connection = new Connection(configs.network, "confirmed");
 
@@ -516,14 +510,12 @@ export async function readRowsByTable({
 
 
 export async function readRowsByTableWithExt({
-                                                 idlPath,
                                                  userPubkey,
                                                  programIdStr,
                                                  tableName,
                                                  maxTx = 100,
                                                  perTableLimit,
                                              }: {
-    idlPath: string;
     userPubkey: string;
     programIdStr?: string;
     tableName: string;
@@ -532,7 +524,6 @@ export async function readRowsByTableWithExt({
 }): Promise<ReadRowsWithExtResult> {
     // 1) Fetch metadata (idCol, extKeys)
     const s = await searchTableByName({
-        idlPath,
         userPubkey,
         programIdStr,
         tableName,
@@ -544,7 +535,6 @@ export async function readRowsByTableWithExt({
 
     // 2) Read base rows
     const baseRows = await readRowsByTable({
-        idlPath,
         userPubkey,
         programIdStr,
         tableName: resolvedName,
@@ -571,7 +561,6 @@ export async function readRowsByTableWithExt({
         extTargets.map(async (t) => {
             try {
                 const rows = await readRowsByTable({
-                    idlPath,
                     userPubkey,
                     programIdStr,
                     tableName: t.name,

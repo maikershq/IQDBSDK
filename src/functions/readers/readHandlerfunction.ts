@@ -1,4 +1,4 @@
-import {isValidTableAccountData, loadIdlFromFile} from "../../utils/idl";
+import {isValidTableAccountData, loadIDL} from "../../utils/idl";
 import {getCtx} from "../../utils/anchorItems";
 import {deriveSeedBytes} from "../../utils/seed";
 import { BorshAccountsCoder } from "@coral-xyz/anchor";
@@ -8,7 +8,7 @@ import {toStr} from "../../utils/bytes";
 export async function listRootTables(): Promise<{ name: string; seedHex: string }[]> {
     const {connection, signerPk, rootPda} = getCtx();
 
-    const idl = loadIdlFromFile("./target/idl/idl.json");
+    const idl = loadIDL();
     const coder = new BorshAccountsCoder(idl);
     const info = await connection.getAccountInfo(rootPda);
     if (!info) return [];
@@ -50,7 +50,7 @@ export async function listRootTables(): Promise<{ name: string; seedHex: string 
 export async function readTableMeta(tableName: string): Promise<{ idCol?: string; extKeys: string[]; columns: string[] }> {
     const { connection, rootPda } = getCtx();
 
-    const idl = loadIdlFromFile("./target/idl/idl.json");
+    const idl = loadIDL();
     const coder = new BorshAccountsCoder(idl);
     const seed = deriveSeedBytes(tableName);
     const tablePda = pdaTable(rootPda, seed);
